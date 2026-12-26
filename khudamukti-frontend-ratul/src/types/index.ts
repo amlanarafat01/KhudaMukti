@@ -111,24 +111,24 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     label: 'Volunteer',
     role: 'VOLUNTEER',
     email: 'volunteer@khudamukti.test',
-    description: 'Open deliveries dekho, accept koro & status update koro',
+    description: 'Browse open deliveries, accept tasks and update status',
   },
   {
     label: 'Receiver',
     role: 'RECEIVER',
     email: 'receiver@khudamukti.test',
-    description: 'Delivered food er donor ke review dao, edit & delete koro',
+    description: 'Rate donors after delivery, edit or delete own reviews',
   },
   {
     label: 'Admin',
     role: 'ADMIN',
     email: 'admin@khudamukti.test',
-    description: 'Audit logs dekho, manual delivery create/delete & review moderate koro',
+    description: 'Inspect audit logs, manage deliveries and moderate reviews',
   },
   {
     label: 'Donor',
     role: 'DONOR',
     email: 'donor@khudamukti.test',
-    description: 'Tomar donor reviews browse & read koro',
+    description: 'Browse and read community reviews for donors',
   },
 ];

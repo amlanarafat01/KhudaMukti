@@ -9,30 +9,54 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        brand: {
-          50: '#eafaf3',
-          100: '#d0f3e3',
-          200: '#a7e6cb',
-          300: '#6fd3ab',
-          400: '#2eba86',
-          500: '#009f69',
-          600: '#00875a',
-          700: '#006e49',
-          800: '#00573a',
-          900: '#00452e',
+        forest: {
+          50: '#eef4f1',
+          100: '#d7e5de',
+          200: '#b1cbbe',
+          300: '#7ea994',
+          400: '#4e836b',
+          500: '#2b674f',
+          600: '#1c513d',
+          700: '#144435',
+          800: '#0f3f31',
+          900: '#0d3b2e',
+          950: '#08271e',
         },
-        surface: {
-          bg: '#fafbfa',
-          card: '#ffffff',
-          border: '#e5e7eb',
+        cream: {
+          50: '#fcfcf9',
+          100: '#f7f6f0',
+          200: '#eceae1',
+          300: '#dedcd2',
+        },
+        amberx: {
+          300: '#f9d46d',
+          400: '#f6c33c',
+          500: '#f4b928',
+          600: '#df9f12',
+        },
+        fresh: {
+          50: '#eaf8f0',
+          500: '#219653',
+          600: '#1a7d44',
+        },
+        brick: {
+          50: '#fdf0ee',
+          500: '#c94a38',
+          600: '#ab3b2b',
+        },
+        ink: {
+          DEFAULT: '#18241e',
+          muted: '#5e6b64',
+          subtle: '#8a948e',
         },
       },
       fontFamily: {
-        sans: ['var(--font-inter)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        display: ['var(--font-display)', 'var(--font-sans)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['var(--font-sans)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       boxShadow: {
-        card: '0 1px 2px 0 rgba(17, 24, 39, 0.04)',
-        'card-hover': '0 4px 12px 0 rgba(17, 24, 39, 0.06)',
+        ticket: '0 2px 10px 0 rgba(13, 59, 46, 0.04)',
+        'ticket-hover': '0 10px 24px -4px rgba(13, 59, 46, 0.10)',
       },
     },
   },

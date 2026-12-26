@@ -6,7 +6,7 @@ Built for **Anis Mahmud Ratul** (`23-51922-2`, Member 4) covering:
 - **Audit Logs** (`GET /audit-logs` with expandable Old vs New JSON diff viewer & pagination)
 - **Auth** (`POST /auth/login`, `POST /auth/register`, `GET /auth/me` with 1-click seeded demo account buttons)
 
-The UI follows the emerald-green KhudaMukti theme (`#00875a` primary, soft `#eafaf3` active pills, clean white bordered cards on `#fafbfa`, friendly Banglish subtitles).
+The UI matches the updated KhudaMukti group design system: deep forest green (`#0d3b2e`), warm cream canvas (`#f7f6f0`), golden amber accents (`#f4b928`), `Bricolage Grotesque` display typography, perforated boarding-pass ticket cards with circular SVG ring gauges, segmented pill progress bars, and dark forest detail cards.
 
 ## Run Locally
 

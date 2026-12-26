@@ -1,21 +1,36 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ChevronDown,
-  ChevronUp,
-  ClipboardList,
-  RefreshCw,
-  Search,
-} from 'lucide-react';
+import { ChevronDown, ChevronUp, ClipboardList, RefreshCw, Search } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { useToast } from '@/components/ToastProvider';
 import { AuthGate } from '@/components/AuthGate';
 import { AuditActionBadge } from '@/components/StatusBadge';
+import { RingGauge, type RingTone } from '@/components/RingGauge';
 import { Pagination } from '@/components/Pagination';
 import { EmptyState } from '@/components/EmptyState';
-import { formatDateTime, prettyJson, summarizeDiffKeys } from '@/lib/utils';
+import { cn, formatDateTime, prettyJson, summarizeDiffKeys } from '@/lib/utils';
 import type { AuditLog } from '@/types';
+
+const ACTION_TABS = [
+  { key: 'ALL', label: 'All' },
+  { key: 'CREATE', label: 'Create' },
+  { key: 'UPDATE', label: 'Update' },
+  { key: 'DELETE', label: 'Delete' },
+];
+
+function actionTone(action: string): RingTone {
+  switch (action.toUpperCase()) {
+    case 'CREATE':
+      return 'green';
+    case 'UPDATE':
+      return 'amber';
+    case 'DELETE':
+      return 'red';
+    default:
+      return 'muted';
+  }
+}
 
 function AuditLogsContent() {
   const { showToast } = useToast();
@@ -25,7 +40,6 @@ function AuditLogsContent() {
   const [durationMs, setDurationMs] = useState<number | undefined>();
   const [loading, setLoading] = useState(false);
 
-  // Filters
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [actionFilter, setActionFilter] = useState('ALL');
@@ -41,7 +55,7 @@ function AuditLogsContent() {
         setMeta(res.meta);
         setDurationMs(res.durationMs);
       } catch (err) {
-        showToast(err instanceof ApiError ? err.message : 'Audit logs load kora gelo na', 'error');
+        showToast(err instanceof ApiError ? err.message : 'Could not load audit logs', 'error');
       } finally {
         setLoading(false);
       }
@@ -80,17 +94,19 @@ function AuditLogsContent() {
   const deleteCount = logs.filter((l) => l.action.toUpperCase() === 'DELETE').length;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-10 sm:px-6 sm:py-12">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">Audit Logs</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            System er create, update ar delete activity er before/after snapshot ekhan theke dekho.
+          <h1 className="font-display text-3xl font-extrabold tracking-tight text-forest-900 sm:text-4xl">
+            Audit logs
+          </h1>
+          <p className="mt-1.5 text-sm text-ink-muted">
+            Track every create, update and delete event with before and after JSON snapshots.
           </p>
         </div>
         <div className="flex items-center gap-3">
           {typeof durationMs === 'number' && (
-            <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
+            <span className="rounded-full border border-cream-300 bg-white px-3.5 py-1.5 text-xs font-medium text-ink-muted">
               {durationMs} ms
             </span>
           )}
@@ -98,7 +114,7 @@ function AuditLogsContent() {
             type="button"
             onClick={() => loadLogs(meta.page)}
             disabled={loading}
-            className="km-btn-primary"
+            className="km-btn-forest"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -106,54 +122,52 @@ function AuditLogsContent() {
         </div>
       </div>
 
-      {/* Stat summary row matching Image 2 */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div className="km-card p-4">
-          <p className="text-xs text-gray-500">Total records</p>
-          <p className="mt-1 text-2xl font-bold text-gray-900">{meta.total}</p>
-        </div>
-        <div className="km-card p-4">
-          <p className="text-xs text-gray-500">Creates (page)</p>
-          <p className="mt-1 text-2xl font-bold text-brand-600">{createCount}</p>
-        </div>
-        <div className="km-card p-4">
-          <p className="text-xs text-gray-500">Updates (page)</p>
-          <p className="mt-1 text-2xl font-bold text-blue-600">{updateCount}</p>
-        </div>
-        <div className="km-card p-4">
-          <p className="text-xs text-gray-500">Deletes (page)</p>
-          <p className="mt-1 text-2xl font-bold text-red-700">{deleteCount}</p>
-        </div>
+      {/* Editorial summary line matching Image 3 */}
+      <p className="font-display text-lg text-ink-muted">
+        <strong className="font-bold text-ink">{meta.total} total audit events.</strong>{' '}
+        On this page: {createCount} created, {updateCount} updated and {deleteCount} deleted.
+      </p>
+
+      {/* Action pill tabs matching Image 2 */}
+      <div className="flex flex-wrap items-center gap-2">
+        {ACTION_TABS.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setActionFilter(tab.key)}
+            className={cn(actionFilter === tab.key ? 'km-tab-active' : 'km-tab')}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
-      {/* Filter toolbar matching Image 3 */}
+      {/* Search bar matching Image 2 */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           setSearchQuery(searchInput);
         }}
-        className="km-card flex flex-col gap-2.5 p-3 sm:flex-row sm:items-center"
+        className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
       >
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-subtle" />
           <input
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Entity, ID, actor userId ba IP diye khujo..."
-            className="km-input pl-9"
+            placeholder="Search by entity, ID, actor userId or IP..."
+            className="km-input pl-10"
           />
         </div>
-        <button type="submit" className="km-btn-dark shrink-0">
+        <button type="submit" className="km-btn-forest shrink-0 px-6">
           Search
         </button>
-        <select value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} className="km-select">
-          <option value="ALL">All actions</option>
-          <option value="CREATE">CREATE</option>
-          <option value="UPDATE">UPDATE</option>
-          <option value="DELETE">DELETE</option>
-        </select>
-        <select value={entityFilter} onChange={(e) => setEntityFilter(e.target.value)} className="km-select">
+        <select
+          value={entityFilter}
+          onChange={(e) => setEntityFilter(e.target.value)}
+          className="km-select"
+        >
           <option value="ALL">All entities</option>
           {entityOptions.map((ent) => (
             <option key={ent} value={ent}>
@@ -161,70 +175,100 @@ function AuditLogsContent() {
             </option>
           ))}
         </select>
-        <button
-          type="button"
-          onClick={() => {
-            setSearchInput('');
-            setSearchQuery('');
-            setActionFilter('ALL');
-            setEntityFilter('ALL');
-          }}
-          className="px-2 py-1.5 text-sm font-medium text-gray-400 hover:text-gray-700"
-        >
-          Clear
-        </button>
+        {(searchQuery || searchInput || actionFilter !== 'ALL' || entityFilter !== 'ALL') && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearchInput('');
+              setSearchQuery('');
+              setActionFilter('ALL');
+              setEntityFilter('ALL');
+            }}
+            className="km-btn-outline shrink-0 px-4 text-xs"
+          >
+            Clear
+          </button>
+        )}
       </form>
 
-      {/* Clean expandable list styled like Image 1 Categories list */}
+      {/* Expandable ticket-styled log list */}
       {loading ? (
-        <div className="km-card p-8 text-center text-sm text-gray-500">Audit logs load hocche...</div>
+        <div className="km-card p-10 text-center text-sm text-ink-muted">Loading audit logs...</div>
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={<ClipboardList className="h-5 w-5" />}
-          title="Kono audit log pawa jayni"
-          description="Listings ba claims create/update/delete korle AuditCaptureInterceptor ekhane log save korbe."
+          title="No audit records found"
+          description="Mutations on listings and claims are captured automatically by AuditCaptureInterceptor."
         />
       ) : (
-        <div className="km-card divide-y divide-gray-100 overflow-hidden">
+        <div className="space-y-3">
           {filtered.map((log) => {
             const expanded = expandedId === log.id;
             const changedKeys = summarizeDiffKeys(log.oldValue, log.newValue);
+            const tone = actionTone(log.action);
+            const short = log.action.toUpperCase().slice(0, 3);
 
             return (
-              <div key={log.id} className="bg-white">
+              <div key={log.id} className="overflow-hidden rounded-2xl border border-cream-200 bg-white shadow-ticket">
                 <button
                   type="button"
                   onClick={() => setExpandedId(expanded ? null : log.id)}
-                  className="flex w-full flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors hover:bg-gray-50/70"
+                  className="flex w-full items-stretch text-left transition-colors hover:bg-cream-50/70"
                 >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <AuditActionBadge action={log.action} />
-                    <span className="km-chip">{log.entity}</span>
-                    <span className="text-sm font-semibold text-gray-900">
-                      {log.entityId ? `#${log.entityId}` : '—'}
-                    </span>
-                    <span className="text-xs text-gray-500">
-                      by <code className="font-mono text-gray-700">{log.userId || 'system'}</code>
-                    </span>
-                    {log.ip && <span className="hidden text-xs text-gray-400 sm:inline">· {log.ip}</span>}
+                  {/* Perforated mini stub */}
+                  <div className="relative flex w-[84px] shrink-0 items-center justify-center border-r border-dashed border-cream-300 py-4 sm:w-[92px]">
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -right-[6px] -top-[6px] h-3 w-3 rounded-full border border-cream-200 bg-cream-100"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -bottom-[6px] -right-[6px] h-3 w-3 rounded-full border border-cream-200 bg-cream-100"
+                    />
+                    <RingGauge
+                      value={tone === 'green' ? 100 : tone === 'amber' ? 65 : 35}
+                      label={short}
+                      tone={tone}
+                      size={50}
+                      strokeWidth={4.5}
+                    />
                   </div>
-                  <div className="flex items-center gap-3 text-xs text-gray-500">
-                    <span>{formatDateTime(log.createdAt)}</span>
-                    <span className="font-medium text-brand-600">
-                      {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                    </span>
+
+                  {/* Row details */}
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="font-display text-base font-bold text-ink">
+                          {log.entity}
+                        </span>
+                        <span className="km-chip">
+                          {log.entityId ? `#${log.entityId}` : 'no id'}
+                        </span>
+                        <AuditActionBadge action={log.action} />
+                      </div>
+                      <p className="mt-1 text-xs text-ink-muted">
+                        by <code className="font-mono text-ink">{log.userId || 'system'}</code>
+                        {log.ip ? ` · ${log.ip}` : ''} · log #{log.id}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3 text-xs text-ink-subtle">
+                      <span>{formatDateTime(log.createdAt)}</span>
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-cream-200 bg-cream-100 text-forest-900">
+                        {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                      </span>
+                    </div>
                   </div>
                 </button>
 
                 {expanded && (
-                  <div className="border-t border-gray-100 bg-[#fafbfa] px-5 py-4">
+                  <div className="border-t border-cream-200 bg-cream-50 px-5 py-5">
                     {changedKeys.length > 0 && (
-                      <div className="mb-3 flex flex-wrap items-center gap-1.5 text-xs">
-                        <span className="font-medium text-gray-600">Changed fields:</span>
+                      <div className="mb-4 flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="font-semibold text-ink">Changed fields:</span>
                         {changedKeys.slice(0, 12).map((key) => (
                           <span
                             key={key}
-                            className="rounded-full border border-brand-200 bg-brand-50 px-2 py-0.5 font-mono text-[11px] text-brand-700"
+                            className="rounded-full border border-amberx-500/40 bg-amberx-500/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-forest-900"
                           >
                             {key}
                           </span>
@@ -232,20 +276,20 @@ function AuditLogsContent() {
                       </div>
                     )}
 
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                       <div>
-                        <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-red-700">
-                          Old Value
+                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-brick-600">
+                          Old value
                         </p>
-                        <pre className="max-h-64 overflow-auto rounded-lg border border-red-100 bg-white p-3 font-mono text-[11px] leading-relaxed text-gray-800">
+                        <pre className="max-h-64 overflow-auto rounded-2xl border border-brick-500/20 bg-white p-3.5 font-mono text-[11px] leading-relaxed text-ink">
                           {prettyJson(log.oldValue)}
                         </pre>
                       </div>
                       <div>
-                        <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-brand-700">
-                          New Value
+                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-fresh-600">
+                          New value
                         </p>
-                        <pre className="max-h-64 overflow-auto rounded-lg border border-brand-200 bg-white p-3 font-mono text-[11px] leading-relaxed text-gray-800">
+                        <pre className="max-h-64 overflow-auto rounded-2xl border border-fresh-500/25 bg-white p-3.5 font-mono text-[11px] leading-relaxed text-ink">
                           {prettyJson(log.newValue)}
                         </pre>
                       </div>
@@ -258,7 +302,13 @@ function AuditLogsContent() {
         </div>
       )}
 
-      <Pagination page={meta.page} pages={meta.pages} total={meta.total} onPageChange={loadLogs} />
+      <Pagination
+        page={meta.page}
+        pages={meta.pages}
+        total={meta.total}
+        label="events"
+        onPageChange={loadLogs}
+      />
     </div>
   );
 }
@@ -267,7 +317,7 @@ export default function AuditLogsPage() {
   return (
     <AuthGate
       allowedRoles={['ADMIN']}
-      roleHint="Audit logs shudhu ADMIN account dekhte parbe (admin@khudamukti.test)."
+      roleHint="Audit logs are restricted to ADMIN accounts (admin@khudamukti.test)."
     >
       <AuditLogsContent />
     </AuthGate>

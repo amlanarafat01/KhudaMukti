@@ -3,20 +3,14 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import {
-  ArrowLeft,
-  CheckCircle2,
-  Clock,
-  MapPin,
-  PackageCheck,
-  Truck,
-  User,
-} from 'lucide-react';
+import { ArrowLeft, CheckCircle2, PackageCheck, Truck } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { useToast } from '@/components/ToastProvider';
 import { AuthGate } from '@/components/AuthGate';
 import { DeliveryStatusBadge } from '@/components/StatusBadge';
+import { RingGauge } from '@/components/RingGauge';
+import { SegmentedBar } from '@/components/SegmentedBar';
 import {
   loadTrackedDeliveries,
   removeTrackedDelivery,
@@ -80,7 +74,7 @@ function DeliveryDetailContent() {
       const updated = await api.acceptDelivery(delivery.id);
       saveTrackedDelivery(user.id, updated);
       setDelivery(updated);
-      showToast(`Delivery #${delivery.id} accepted!`, 'success');
+      showToast(`Delivery #${delivery.id} accepted.`, 'success');
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : 'Accept failed', 'error');
     } finally {
@@ -95,7 +89,7 @@ function DeliveryDetailContent() {
       const updated = await api.updateDeliveryStatus(delivery.id, status);
       saveTrackedDelivery(user.id, updated);
       setDelivery(updated);
-      showToast(`Status updated to ${status}.`, 'success');
+      showToast(`Status updated to ${status.replace('_', ' ')}.`, 'success');
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : 'Status update failed', 'error');
     } finally {
@@ -105,7 +99,7 @@ function DeliveryDetailContent() {
 
   const handleDelete = async () => {
     if (!user || !delivery) return;
-    if (!window.confirm(`Delivery #${delivery.id} delete korbe?`)) return;
+    if (!window.confirm(`Delete Delivery #${delivery.id}?`)) return;
     setBusy(true);
     try {
       await api.deleteDelivery(delivery.id);
@@ -119,20 +113,24 @@ function DeliveryDetailContent() {
   };
 
   if (loading) {
-    return <div className="km-card p-10 text-center text-sm text-gray-500">Delivery details load hocche...</div>;
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+        <div className="km-card p-10 text-center text-sm text-ink-muted">Loading delivery...</div>
+      </div>
+    );
   }
 
   if (!delivery) {
     return (
-      <div className="space-y-4">
-        <Link href="/deliveries" className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline">
+      <div className="mx-auto max-w-6xl space-y-4 px-4 py-10 sm:px-6">
+        <Link href="/deliveries" className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-muted hover:text-forest-900">
           <ArrowLeft className="h-4 w-4" />
-          Back to deliveries
+          All deliveries
         </Link>
-        <div className="km-card p-8 text-center">
-          <p className="text-base font-semibold text-gray-900">Delivery #{params.id} pawa jayni</p>
-          <p className="mt-1 text-sm text-gray-500">
-            Eta open list ba tomar accepted tasks list e nai. Deliveries page theke check koro.
+        <div className="km-card p-10 text-center">
+          <h2 className="font-display text-xl font-bold text-ink">Delivery #{params.id} not found</h2>
+          <p className="mt-1.5 text-sm text-ink-muted">
+            It is not in the open board or your accepted tasks queue.
           </p>
         </div>
       </div>
@@ -142,24 +140,39 @@ function DeliveryDetailContent() {
   const step = deliveryStepIndex(delivery.status);
   const pct = deliveryProgress(delivery.status);
   const title = delivery.claim?.listing?.title || `Delivery #${delivery.id}`;
+  const isDone = delivery.status === 'DELIVERED';
+
+  const rows: Array<[string, string]> = [
+    ['Pickup address', delivery.claim?.listing?.pickupAddress || `Linked to claim #${delivery.claimId}`],
+    ['Receiver', delivery.claim?.receiver?.name || delivery.claim?.receiverId || 'Verified receiver'],
+    ['Volunteer', delivery.volunteer?.name || delivery.volunteerId || 'Not assigned yet'],
+    ['Picked up', formatDateTime(delivery.pickedAt)],
+    ['Delivered', formatDateTime(delivery.deliveredAt)],
+    ['Posted', formatDateTime(delivery.createdAt)],
+    ['Last updated', formatDateTime(delivery.updatedAt)],
+  ];
 
   return (
-    <div className="space-y-5">
-      <Link href="/deliveries" className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline">
-        <ArrowLeft className="h-4 w-4" />
-        Back to deliveries
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
+      <Link
+        href="/deliveries"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted transition-colors hover:text-forest-900"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        All deliveries
       </Link>
 
-      {/* Exact 2-column detail layout matching Image 4 */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* Left main card */}
-        <div className="km-card p-6 lg:col-span-2">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-bold text-gray-900">{title}</h1>
-            <DeliveryStatusBadge status={delivery.status} />
-          </div>
+      {/* Exact 2-column detail layout matching Image 4 & Image 5 */}
+      <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
+        {/* Left editorial column */}
+        <div className="lg:col-span-7">
+          <DeliveryStatusBadge status={delivery.status} />
 
-          <div className="mt-3 flex flex-wrap gap-1.5">
+          <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight text-forest-900 sm:text-4xl">
+            {title}
+          </h1>
+
+          <div className="mt-3 flex flex-wrap gap-2">
             <span className="km-chip">delivery #{delivery.id}</span>
             <span className="km-chip">claim #{delivery.claimId}</span>
             {delivery.claim?.quantity != null && (
@@ -170,75 +183,51 @@ function DeliveryDetailContent() {
           </div>
 
           {delivery.claim?.listing?.description && (
-            <p className="mt-4 text-sm text-gray-700">{delivery.claim.listing.description}</p>
+            <p className="mt-6 text-sm leading-relaxed text-ink">{delivery.claim.listing.description}</p>
           )}
 
-          <div className="mt-5 space-y-2.5 text-sm text-gray-600">
-            <div className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 shrink-0 text-gray-400" />
-              <span>{delivery.claim?.listing?.pickupAddress || 'Pickup address available via claim #' + delivery.claimId}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <User className="h-4 w-4 shrink-0 text-gray-400" />
-              <span>
-                Receiver: {delivery.claim?.receiver?.name || delivery.claim?.receiverId || 'Verified receiver'}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Truck className="h-4 w-4 shrink-0 text-gray-400" />
-              <span>
-                Volunteer: {delivery.volunteer?.name || delivery.volunteerId || 'Not assigned yet'}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Clock className="h-4 w-4 shrink-0 text-gray-400" />
-              <span>
-                Picked up: {formatDateTime(delivery.pickedAt)} · Delivered: {formatDateTime(delivery.deliveredAt)}
-              </span>
-            </div>
-          </div>
-
-          {/* Step timeline */}
-          <div className="mt-6 grid grid-cols-4 gap-2 rounded-xl border border-gray-100 bg-gray-50 p-3 text-center text-xs">
-            {['OPEN', 'ACCEPTED', 'PICKED_UP', 'DELIVERED'].map((s, idx) => {
-              const reached = step >= idx + 1;
-              return (
-                <div
-                  key={s}
-                  className={
-                    reached
-                      ? 'rounded-lg bg-brand-50 px-2 py-2 font-semibold text-brand-700'
-                      : 'rounded-lg px-2 py-2 text-gray-400'
-                  }
-                >
-                  {s.replace('_', ' ')}
-                </div>
-              );
-            })}
-          </div>
-
-          <p className="mt-5 text-xs text-gray-400">
-            Created {formatDateTime(delivery.createdAt)} · Updated {formatDateTime(delivery.updatedAt)}
-          </p>
+          {/* Hairline-divided rows matching Banana Bunches screenshot */}
+          <dl className="mt-8 divide-y divide-cream-200 border-t border-cream-200">
+            {rows.map(([label, value]) => (
+              <div key={label} className="grid grid-cols-1 gap-1 py-4 sm:grid-cols-3 sm:gap-4">
+                <dt className="text-xs font-medium text-ink-subtle">{label}</dt>
+                <dd className="text-sm font-semibold text-ink sm:col-span-2">{value}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
 
-        {/* Right action card matching Image 4 */}
-        <div className="km-card h-fit p-6">
-          <p className="text-sm text-gray-500">Workflow progress</p>
-          <p className="mt-1 text-3xl font-bold text-brand-600">
-            {step} <span className="text-base font-normal text-gray-500">/ 4 steps</span>
-          </p>
-
-          <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-gray-200">
-            <div
-              className="h-full rounded-full bg-brand-500 transition-all duration-300"
-              style={{ width: `${pct}%` }}
+        {/* Right dark forest action card matching Banana Bunches screenshot */}
+        <div className="rounded-3xl bg-forest-900 p-7 text-white shadow-ticket lg:col-span-5">
+          <div className="flex items-center gap-5">
+            <RingGauge
+              value={pct}
+              label={isDone ? 'Done' : `${step}/4`}
+              tone={isDone ? 'green' : delivery.status === 'OPEN' ? 'amber' : 'amber'}
+              size={88}
+              strokeWidth={7}
+              dark
             />
+            <div>
+              <p className="text-xs text-forest-200">Status</p>
+              <p className="mt-0.5 font-display text-2xl font-bold text-white">
+                {delivery.status.replace('_', ' ')}
+              </p>
+            </div>
           </div>
 
-          <div className="mt-5 flex flex-col gap-2.5">
+          <div className="mt-7">
+            <p className="text-xs text-forest-200">Workflow progress</p>
+            <p className="mt-1 font-display text-3xl font-extrabold text-white">
+              {step}{' '}
+              <span className="text-base font-normal text-forest-200">of 4 steps</span>
+            </p>
+            <SegmentedBar value={pct} tone="amber" dark className="mt-3.5" />
+          </div>
+
+          <div className="mt-7 flex flex-col gap-3">
             {user?.role === 'VOLUNTEER' && delivery.status === 'OPEN' && (
-              <button type="button" disabled={busy} onClick={handleAccept} className="km-btn-primary w-full">
+              <button type="button" disabled={busy} onClick={handleAccept} className="km-btn-amber w-full py-3">
                 <Truck className="h-4 w-4" />
                 {busy ? 'Accepting...' : 'Accept task'}
               </button>
@@ -248,10 +237,10 @@ function DeliveryDetailContent() {
                 type="button"
                 disabled={busy}
                 onClick={() => handleStatus('PICKED_UP')}
-                className="km-btn-primary w-full"
+                className="km-btn-amber w-full py-3"
               >
                 <PackageCheck className="h-4 w-4" />
-                {busy ? 'Updating...' : 'Mark Picked Up'}
+                {busy ? 'Updating...' : 'Mark picked up'}
               </button>
             )}
             {user?.role === 'VOLUNTEER' && delivery.status === 'PICKED_UP' && (
@@ -259,15 +248,15 @@ function DeliveryDetailContent() {
                 type="button"
                 disabled={busy}
                 onClick={() => handleStatus('DELIVERED')}
-                className="km-btn-primary w-full"
+                className="km-btn-amber w-full py-3"
               >
                 <CheckCircle2 className="h-4 w-4" />
-                {busy ? 'Updating...' : 'Mark Delivered'}
+                {busy ? 'Updating...' : 'Mark delivered'}
               </button>
             )}
-            {delivery.status === 'DELIVERED' && (
-              <div className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-center text-sm font-medium text-brand-700">
-                Delivery completed!
+            {isDone && (
+              <div className="rounded-full border border-fresh-500/40 bg-fresh-500/15 px-4 py-2.5 text-center text-xs font-semibold text-fresh-50">
+                Delivery completed — receiver can now review the donor
               </div>
             )}
             {user?.role === 'ADMIN' && (
@@ -275,7 +264,7 @@ function DeliveryDetailContent() {
                 type="button"
                 disabled={busy}
                 onClick={handleDelete}
-                className="km-btn-danger-outline w-full"
+                className="km-btn-outline-dark w-full py-3"
               >
                 Delete
               </button>

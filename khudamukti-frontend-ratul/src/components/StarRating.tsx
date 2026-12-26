@@ -26,7 +26,7 @@ export function StarRating({
               key={star}
               className={cn(
                 iconSize,
-                filled ? 'fill-amber-400 text-amber-400' : 'fill-transparent text-gray-300',
+                filled ? 'fill-amberx-500 text-amberx-500' : 'fill-transparent text-cream-300',
               )}
             />
           );
@@ -36,13 +36,13 @@ export function StarRating({
             key={star}
             type="button"
             onClick={() => onChange(star)}
-            className="rounded p-0.5 transition-transform hover:scale-110 focus:outline-none focus:ring-2 focus:ring-brand-200"
+            className="rounded-full p-0.5 transition-transform hover:scale-110 focus:outline-none focus:ring-2 focus:ring-amberx-400/50"
             aria-label={`Rate ${star} star${star > 1 ? 's' : ''}`}
           >
             <Star
               className={cn(
                 iconSize,
-                filled ? 'fill-amber-400 text-amber-400' : 'fill-transparent text-gray-300 hover:text-amber-300',
+                filled ? 'fill-amberx-500 text-amberx-500' : 'fill-transparent text-cream-300 hover:text-amberx-400',
               )}
             />
           </button>

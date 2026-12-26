@@ -1,32 +1,39 @@
 import type React from 'react';
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import { Bricolage_Grotesque, Inter } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/lib/auth-context';
 import { ToastProvider } from '@/components/ToastProvider';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 
-const inter = Inter({
+const display = Bricolage_Grotesque({
   subsets: ['latin'],
-  variable: '--font-inter',
+  weight: ['600', '700', '800'],
+  variable: '--font-display',
+  display: 'swap',
+});
+
+const sans = Inter({
+  subsets: ['latin'],
+  variable: '--font-sans',
   display: 'swap',
 });
 
 export const metadata: Metadata = {
   title: 'KhudaMukti — Deliveries, Reviews & Audit Logs',
   description:
-    'Member 4 (Anis Mahmud Ratul) Next.js TypeScript frontend for KhudaMukti surplus food rescue platform.',
+    'Surplus food rescue volunteer delivery dispatch, donor reviews, and admin audit logs — Member 4 (Anis Mahmud Ratul).',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={inter.variable}>
-      <body className="flex min-h-screen flex-col bg-[#fafbfa] font-sans text-gray-900">
+    <html lang="en" className={`${display.variable} ${sans.variable}`}>
+      <body className="flex min-h-screen flex-col bg-cream-100 font-sans text-ink">
         <AuthProvider>
           <ToastProvider>
             <Navbar />
-            <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">{children}</main>
+            <main className="flex-1">{children}</main>
             <Footer />
           </ToastProvider>
         </AuthProvider>

@@ -1,64 +1,78 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
 
-type BadgeVariant = 'green' | 'blue' | 'amber' | 'red' | 'gray';
+type DotTone = 'green' | 'amber' | 'red' | 'blue' | 'muted';
 
-const STYLES: Record<BadgeVariant, string> = {
-  green: 'border-brand-200 bg-brand-50 text-brand-700',
-  blue: 'border-blue-200 bg-blue-50 text-blue-700',
-  amber: 'border-amber-200 bg-amber-50 text-amber-700',
-  red: 'border-red-200 bg-red-50 text-red-700',
-  gray: 'border-gray-200 bg-gray-100 text-gray-600',
+const DOT_CLASS: Record<DotTone, string> = {
+  green: 'bg-fresh-500',
+  amber: 'bg-amberx-500',
+  red: 'bg-brick-500',
+  blue: 'bg-sky-500',
+  muted: 'bg-ink-subtle',
 };
 
+const TEXT_LIGHT: Record<DotTone, string> = {
+  green: 'text-ink',
+  amber: 'text-ink',
+  red: 'text-brick-600',
+  blue: 'text-ink',
+  muted: 'text-ink-muted',
+};
+
+/**
+ * Minimal dot + text status indicator matching the group's redesigned UI (e.g. "• Available", "• Expired").
+ */
 export function StatusBadge({
   label,
-  variant = 'gray',
+  variant = 'muted',
+  dark = false,
   className,
 }: {
   label: string;
-  variant?: BadgeVariant;
+  variant?: DotTone;
+  dark?: boolean;
   className?: string;
 }) {
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-xs font-medium',
-        STYLES[variant],
+        'inline-flex shrink-0 items-center gap-1.5 text-xs font-medium',
+        dark ? 'text-forest-100' : TEXT_LIGHT[variant],
         className,
       )}
     >
-      {label}
+      <span className={cn('h-2 w-2 rounded-full', DOT_CLASS[variant])} aria-hidden="true" />
+      <span>{label}</span>
     </span>
   );
 }
 
-export function DeliveryStatusBadge({ status }: { status: string }) {
+export function DeliveryStatusBadge({ status, dark = false }: { status: string; dark?: boolean }) {
   switch (status) {
     case 'OPEN':
-      return <StatusBadge label="Open" variant="green" />;
+      return <StatusBadge label="Open" variant="green" dark={dark} />;
     case 'ACCEPTED':
-      return <StatusBadge label="Accepted" variant="blue" />;
+      return <StatusBadge label="Accepted" variant="amber" dark={dark} />;
     case 'PICKED_UP':
-      return <StatusBadge label="Picked Up" variant="amber" />;
+      return <StatusBadge label="Picked up" variant="amber" dark={dark} />;
     case 'DELIVERED':
-      return <StatusBadge label="Delivered" variant="green" />;
+      return <StatusBadge label="Delivered" variant="green" dark={dark} />;
     case 'CANCELLED':
-      return <StatusBadge label="Cancelled" variant="red" />;
+      return <StatusBadge label="Cancelled" variant="muted" dark={dark} />;
     default:
-      return <StatusBadge label={status} variant="gray" />;
+      return <StatusBadge label={status} variant="muted" dark={dark} />;
   }
 }
 
-export function AuditActionBadge({ action }: { action: string }) {
+export function AuditActionBadge({ action, dark = false }: { action: string; dark?: boolean }) {
   switch (action.toUpperCase()) {
     case 'CREATE':
-      return <StatusBadge label="CREATE" variant="green" />;
+      return <StatusBadge label="Create" variant="green" dark={dark} />;
     case 'UPDATE':
-      return <StatusBadge label="UPDATE" variant="blue" />;
+      return <StatusBadge label="Update" variant="amber" dark={dark} />;
     case 'DELETE':
-      return <StatusBadge label="DELETE" variant="red" />;
+      return <StatusBadge label="Delete" variant="red" dark={dark} />;
     default:
-      return <StatusBadge label={action} variant="gray" />;
+      return <StatusBadge label={action} variant="muted" dark={dark} />;
   }
 }

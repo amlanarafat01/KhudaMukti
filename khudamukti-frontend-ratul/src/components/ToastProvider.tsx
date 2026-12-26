@@ -42,19 +42,19 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             key={toast.id}
             className={cn(
-              'pointer-events-auto flex items-start gap-2.5 rounded-xl border bg-white px-4 py-3 text-sm shadow-lg',
-              toast.kind === 'success' && 'border-brand-200 text-gray-800',
-              toast.kind === 'error' && 'border-red-200 text-gray-800',
-              toast.kind === 'info' && 'border-gray-200 text-gray-800',
+              'pointer-events-auto flex items-start gap-2.5 rounded-2xl border bg-white px-4 py-3 text-sm text-ink shadow-ticket-hover',
+              toast.kind === 'success' && 'border-fresh-500/30',
+              toast.kind === 'error' && 'border-brick-500/40',
+              toast.kind === 'info' && 'border-cream-300',
             )}
           >
-            {toast.kind === 'success' && <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />}
-            {toast.kind === 'error' && <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />}
-            {toast.kind === 'info' && <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />}
+            {toast.kind === 'success' && <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-fresh-500" />}
+            {toast.kind === 'error' && <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-brick-500" />}
+            {toast.kind === 'info' && <Info className="mt-0.5 h-4 w-4 shrink-0 text-amberx-500" />}
             <span className="flex-1 leading-snug">{toast.message}</span>
             <button
               onClick={() => dismiss(toast.id)}
-              className="text-gray-400 hover:text-gray-600"
+              className="text-ink-subtle hover:text-ink"
               aria-label="Close notification"
             >
               <X className="h-4 w-4" />

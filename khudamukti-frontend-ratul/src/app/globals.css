@@ -5,47 +5,77 @@
 @layer base {
   html,
   body {
-    background-color: #fafbfa;
-    color: #111827;
+    background-color: #f7f6f0;
+    color: #18241e;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display), var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   }
 }
 
 @layer components {
   .km-card {
-    @apply rounded-xl border border-gray-200 bg-white shadow-card transition-shadow;
+    @apply rounded-2xl border border-cream-200 bg-white shadow-ticket transition-all;
   }
 
   .km-card-hover {
-    @apply km-card hover:shadow-card-hover;
+    @apply km-card hover:-translate-y-0.5 hover:border-cream-300 hover:shadow-ticket-hover;
   }
 
-  .km-btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60;
+  .km-ticket {
+    @apply relative flex overflow-hidden rounded-2xl border border-cream-200 bg-white shadow-ticket transition-all;
   }
 
-  .km-btn-dark {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60;
+  .km-ticket-hover {
+    @apply km-ticket hover:-translate-y-0.5 hover:border-cream-300 hover:shadow-ticket-hover;
   }
 
-  .km-btn-danger-outline {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60;
+  .km-btn-amber {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-amberx-500 px-5 py-2.5 text-sm font-semibold text-forest-900 transition-colors hover:bg-amberx-400 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .km-btn-forest {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-forest-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-forest-800 disabled:cursor-not-allowed disabled:opacity-60;
   }
 
   .km-btn-outline {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-cream-300 bg-white px-5 py-2 text-sm font-medium text-ink transition-colors hover:border-forest-900/40 hover:bg-cream-50 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .km-btn-outline-dark {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-white/25 bg-transparent px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .km-btn-danger-outline {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-brick-500/40 bg-white px-5 py-2 text-sm font-medium text-brick-600 transition-colors hover:bg-brick-50 disabled:cursor-not-allowed disabled:opacity-60;
   }
 
   .km-input {
-    @apply w-full rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100;
+    @apply w-full rounded-full border border-cream-300 bg-white px-4 py-2.5 text-sm text-ink placeholder:text-ink-subtle focus:border-forest-900 focus:outline-none focus:ring-2 focus:ring-forest-100;
+  }
+
+  .km-textarea {
+    @apply w-full rounded-2xl border border-cream-300 bg-white px-4 py-3 text-sm text-ink placeholder:text-ink-subtle focus:border-forest-900 focus:outline-none focus:ring-2 focus:ring-forest-100;
   }
 
   .km-select {
-    @apply rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100;
+    @apply rounded-full border border-cream-300 bg-white px-4 py-2.5 text-sm text-ink focus:border-forest-900 focus:outline-none focus:ring-2 focus:ring-forest-100;
   }
 
   .km-chip {
-    @apply inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700;
+    @apply inline-flex items-center rounded-full border border-cream-200 bg-cream-100 px-3 py-0.5 text-xs font-medium text-ink-muted;
+  }
+
+  .km-tab-active {
+    @apply inline-flex items-center rounded-full bg-forest-900 px-4 py-1.5 text-sm font-medium text-white transition-colors;
+  }
+
+  .km-tab {
+    @apply inline-flex items-center rounded-full border border-cream-300 bg-white px-4 py-1.5 text-sm font-medium text-ink transition-colors hover:border-forest-900/40;
   }
 }

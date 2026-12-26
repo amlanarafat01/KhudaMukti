@@ -19,43 +19,49 @@ export function AuthGate({
 
   if (loading) {
     return (
-      <div className="km-card p-10 text-center text-sm text-gray-500">
-        Session check hocche...
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+        <div className="km-card p-10 text-center text-sm text-ink-muted">Checking session...</div>
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="km-card mx-auto flex max-w-lg flex-col items-center px-6 py-12 text-center">
-        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-50 text-brand-600">
-          <Lock className="h-5 w-5" />
+      <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+        <div className="mx-auto flex max-w-lg flex-col items-center rounded-3xl bg-forest-900 px-8 py-12 text-center text-white shadow-ticket">
+          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full border-2 border-amberx-500 text-amberx-400">
+            <Lock className="h-5 w-5" />
+          </div>
+          <h2 className="font-display text-2xl font-bold tracking-tight">Sign in required</h2>
+          <p className="mt-2 text-sm text-forest-200">
+            This board is protected with JWT authentication.{' '}
+            {roleHint ? roleHint : 'Use a seeded demo account to jump straight in.'}
+          </p>
+          <Link href="/login" className="km-btn-amber mt-6">
+            Go to sign in
+          </Link>
         </div>
-        <h2 className="text-lg font-semibold text-gray-900">Age login koro</h2>
-        <p className="mt-1.5 text-sm text-gray-500">
-          Ei page ta protected (JWT required). {roleHint ? roleHint : 'Demo account diye ek click e login korte parbe.'}
-        </p>
-        <Link href="/login" className="km-btn-primary mt-5">
-          Login page e jao
-        </Link>
       </div>
     );
   }
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {
     return (
-      <div className="km-card mx-auto flex max-w-lg flex-col items-center px-6 py-12 text-center">
-        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-amber-600">
-          <ShieldAlert className="h-5 w-5" />
+      <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+        <div className="mx-auto flex max-w-lg flex-col items-center rounded-3xl border border-cream-200 bg-white px-8 py-12 text-center shadow-ticket">
+          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-amberx-500/15 text-amberx-600">
+            <ShieldAlert className="h-5 w-5" />
+          </div>
+          <h2 className="font-display text-2xl font-bold text-ink">Access restricted</h2>
+          <p className="mt-2 text-sm text-ink-muted">
+            You are signed in as <span className="font-semibold text-ink">{user.role}</span>. This
+            section is only available to{' '}
+            <span className="font-semibold text-ink">{allowedRoles.join(' / ')}</span> accounts.
+          </p>
+          <Link href="/login" className="km-btn-forest mt-6">
+            Switch account
+          </Link>
         </div>
-        <h2 className="text-lg font-semibold text-gray-900">Access restricted</h2>
-        <p className="mt-1.5 text-sm text-gray-500">
-          Tumi ekhon <span className="font-semibold text-gray-800">{user.role}</span> hishebe logged in aso. Ei page ta sudhu{' '}
-          <span className="font-semibold text-gray-800">{allowedRoles.join(' / ')}</span> er jonno.
-        </p>
-        <Link href="/login" className="km-btn-outline mt-5">
-          Onno account e switch koro
-        </Link>
       </div>
     );
   }

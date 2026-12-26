@@ -2,17 +2,34 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { MessageSquareHeart, Plus, Search, X } from 'lucide-react';
+import { MessageSquareHeart, Plus, Search, User, X } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { useToast } from '@/components/ToastProvider';
 import { AuthGate } from '@/components/AuthGate';
 import { StarRating } from '@/components/StarRating';
 import { StatusBadge } from '@/components/StatusBadge';
+import { RingGauge, type RingTone } from '@/components/RingGauge';
+import { SegmentedBar } from '@/components/SegmentedBar';
+import { TicketCard } from '@/components/TicketCard';
 import { Pagination } from '@/components/Pagination';
 import { EmptyState } from '@/components/EmptyState';
-import { timeAgo } from '@/lib/utils';
+import { cn, timeAgo } from '@/lib/utils';
 import type { ClaimSummary, Review } from '@/types';
+
+const RATING_TABS = [
+  { key: 'ALL', label: 'All' },
+  { key: '5', label: '5 stars' },
+  { key: '4', label: '4 stars' },
+  { key: '3', label: '3 stars' },
+  { key: 'LOW', label: '1–2 stars' },
+];
+
+function ratingTone(rating: number): RingTone {
+  if (rating >= 4) return 'green';
+  if (rating === 3) return 'amber';
+  return 'red';
+}
 
 function ReviewsContent() {
   const { user } = useAuth();
@@ -22,12 +39,10 @@ function ReviewsContent() {
   const [meta, setMeta] = useState({ page: 1, limit: 20, total: 0, pages: 1 });
   const [loading, setLoading] = useState(false);
 
-  // Filters
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [ratingFilter, setRatingFilter] = useState<string>('ALL');
 
-  // Create form
   const [showCreate, setShowCreate] = useState(false);
   const [claims, setClaims] = useState<ClaimSummary[]>([]);
   const [claimId, setClaimId] = useState('');
@@ -35,7 +50,6 @@ function ReviewsContent() {
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Inline Edit
   const [editingReview, setEditingReview] = useState<Review | null>(null);
   const [editRating, setEditRating] = useState(5);
   const [editComment, setEditComment] = useState('');
@@ -52,7 +66,7 @@ function ReviewsContent() {
         setReviews(res.items);
         setMeta(res.meta);
       } catch (err) {
-        showToast(err instanceof ApiError ? err.message : 'Reviews load kora jacche na', 'error');
+        showToast(err instanceof ApiError ? err.message : 'Could not load reviews', 'error');
       } finally {
         setLoading(false);
       }
@@ -76,7 +90,7 @@ function ReviewsContent() {
     e.preventDefault();
     const numericClaimId = Number(claimId);
     if (!Number.isInteger(numericClaimId) || numericClaimId < 1) {
-      showToast('Valid Claim ID dao.', 'error');
+      showToast('Enter a valid Claim ID.', 'error');
       return;
     }
     setSubmitting(true);
@@ -86,14 +100,14 @@ function ReviewsContent() {
         rating,
         comment: comment.trim() || undefined,
       });
-      showToast('Review successfully submitted!', 'success');
+      showToast('Review published.', 'success');
       setShowCreate(false);
       setClaimId('');
       setRating(5);
       setComment('');
       loadReviews(1);
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : 'Review submit kora gelo na', 'error');
+      showToast(err instanceof ApiError ? err.message : 'Failed to submit review', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -116,7 +130,7 @@ function ReviewsContent() {
       });
       setReviews((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
       setEditingReview(null);
-      showToast(`Review #${updated.id} updated!`, 'success');
+      showToast(`Review #${updated.id} updated.`, 'success');
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : 'Update failed', 'error');
     } finally {
@@ -125,7 +139,7 @@ function ReviewsContent() {
   };
 
   const handleDelete = async (review: Review) => {
-    if (!window.confirm(`Review #${review.id} delete korbe?`)) return;
+    if (!window.confirm(`Delete Review #${review.id}?`)) return;
     try {
       await api.deleteReview(review.id);
       setReviews((prev) => prev.filter((r) => r.id !== review.id));
@@ -139,7 +153,8 @@ function ReviewsContent() {
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return reviews.filter((r) => {
-      if (ratingFilter !== 'ALL' && r.rating !== Number(ratingFilter)) return false;
+      if (ratingFilter === 'LOW' && r.rating > 2) return false;
+      if (ratingFilter !== 'ALL' && ratingFilter !== 'LOW' && r.rating !== Number(ratingFilter)) return false;
       if (!q) return true;
       return (
         String(r.claimId).includes(q) ||
@@ -151,35 +166,37 @@ function ReviewsContent() {
   }, [reviews, searchQuery, ratingFilter]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-10 sm:px-6 sm:py-12">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">Donor Reviews</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Delivery complete hole receiver donor ke rating o comment ekhan theke manage kore.
+          <h1 className="font-display text-3xl font-extrabold tracking-tight text-forest-900 sm:text-4xl">
+            Donor reviews
+          </h1>
+          <p className="mt-1.5 text-sm text-ink-muted">
+            Feedback left by receivers after a delivery completes.
           </p>
         </div>
         {isReceiver && (
           <button
             type="button"
             onClick={() => setShowCreate((v) => !v)}
-            className="km-btn-primary"
+            className="km-btn-forest"
           >
             {showCreate ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-            {showCreate ? 'Close form' : 'Add Review'}
+            {showCreate ? 'Close form' : 'Add review'}
           </button>
         )}
       </div>
 
-      {/* Create Review Panel */}
+      {/* Create form */}
       {showCreate && isReceiver && (
-        <form onSubmit={handleCreate} className="km-card space-y-4 p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-gray-900">Write a review for a delivered claim</h2>
-          </div>
+        <form onSubmit={handleCreate} className="km-card space-y-4 p-6">
+          <h2 className="font-display text-lg font-bold text-ink">Write a donor review</h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700">Claim ID</label>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                Claim ID
+              </label>
               <div className="flex gap-2">
                 <input
                   type="number"
@@ -188,7 +205,7 @@ function ReviewsContent() {
                   value={claimId}
                   onChange={(e) => setClaimId(e.target.value)}
                   placeholder="e.g. 1"
-                  className="km-input"
+                  className="km-input flex-1"
                 />
                 {claims.length > 0 && (
                   <select
@@ -205,120 +222,134 @@ function ReviewsContent() {
                   </select>
                 )}
               </div>
-              <p className="mt-1 text-xs text-gray-400">Sudhu DELIVERED claim ei review kora jabe.</p>
+              <p className="mt-1 text-xs text-ink-subtle">Only delivered claims can be reviewed.</p>
             </div>
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700">Rating</label>
-              <div className="flex h-[38px] items-center gap-3">
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                Rating
+              </label>
+              <div className="flex h-[42px] items-center gap-3">
                 <StarRating value={rating} onChange={setRating} size="lg" />
-                <span className="text-sm font-semibold text-gray-700">{rating} / 5</span>
+                <span className="font-display text-sm font-bold text-forest-900">{rating} / 5</span>
               </div>
             </div>
           </div>
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700">Comment (optional)</label>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-ink-muted">
+              Comment (optional)
+            </label>
             <textarea
               rows={3}
               maxLength={2000}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
-              placeholder="Khabar er quality ar packaging kemon chilo?"
-              className="km-input"
+              placeholder="How was the food quality, packaging and pickup timing?"
+              className="km-textarea"
             />
           </div>
           <div className="flex items-center justify-end gap-2">
             <button type="button" onClick={() => setShowCreate(false)} className="km-btn-outline">
               Cancel
             </button>
-            <button type="submit" disabled={submitting} className="km-btn-primary">
-              {submitting ? 'Submitting...' : 'Submit Review'}
+            <button type="submit" disabled={submitting} className="km-btn-amber">
+              {submitting ? 'Publishing...' : 'Submit review'}
             </button>
           </div>
         </form>
       )}
 
-      {/* Search / Filter toolbar matching Image 3 */}
+      {/* Rating filter tabs matching Image 2 */}
+      <div className="flex flex-wrap items-center gap-2">
+        {RATING_TABS.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setRatingFilter(tab.key)}
+            className={cn(ratingFilter === tab.key ? 'km-tab-active' : 'km-tab')}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Search bar */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           setSearchQuery(searchInput);
         }}
-        className="km-card flex flex-col gap-2.5 p-3 sm:flex-row sm:items-center"
+        className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
       >
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-subtle" />
           <input
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Donor, receiver, claim ID ba comment diye khujo..."
-            className="km-input pl-9"
+            placeholder="Search by donor, receiver, claim ID or comment..."
+            className="km-input pl-10"
           />
         </div>
-        <button type="submit" className="km-btn-dark shrink-0">
+        <button type="submit" className="km-btn-forest shrink-0 px-6">
           Search
         </button>
-        <select
-          value={ratingFilter}
-          onChange={(e) => setRatingFilter(e.target.value)}
-          className="km-select"
-        >
-          <option value="ALL">All ratings</option>
-          <option value="5">5 stars</option>
-          <option value="4">4 stars</option>
-          <option value="3">3 stars</option>
-          <option value="2">2 stars</option>
-          <option value="1">1 star</option>
-        </select>
-        <button
-          type="button"
-          onClick={() => {
-            setSearchInput('');
-            setSearchQuery('');
-            setRatingFilter('ALL');
-          }}
-          className="px-2 py-1.5 text-sm font-medium text-gray-400 hover:text-gray-700"
-        >
-          Clear
-        </button>
+        {(searchQuery || searchInput || ratingFilter !== 'ALL') && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearchInput('');
+              setSearchQuery('');
+              setRatingFilter('ALL');
+            }}
+            className="km-btn-outline shrink-0 px-4 text-xs"
+          >
+            Clear
+          </button>
+        )}
       </form>
 
       {/* Edit Modal */}
       {editingReview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <form onSubmit={handleSaveEdit} className="km-card w-full max-w-md space-y-4 p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-forest-950/50 p-4 backdrop-blur-sm">
+          <form onSubmit={handleSaveEdit} className="km-card w-full max-w-md space-y-4 p-6 shadow-ticket-hover">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-gray-900">Edit Review #{editingReview.id}</h2>
+              <h2 className="font-display text-xl font-bold text-forest-900">
+                Edit review #{editingReview.id}
+              </h2>
               <button
                 type="button"
                 onClick={() => setEditingReview(null)}
-                className="text-gray-400 hover:text-gray-600"
+                className="text-ink-subtle hover:text-ink"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700">Rating</label>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                Rating
+              </label>
               <div className="flex items-center gap-3">
                 <StarRating value={editRating} onChange={setEditRating} size="lg" />
-                <span className="text-sm font-semibold text-gray-700">{editRating} / 5</span>
+                <span className="font-display text-sm font-bold text-forest-900">{editRating} / 5</span>
               </div>
             </div>
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700">Comment</label>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                Comment
+              </label>
               <textarea
                 rows={3}
                 maxLength={2000}
                 value={editComment}
                 onChange={(e) => setEditComment(e.target.value)}
-                className="km-input"
+                className="km-textarea"
               />
             </div>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setEditingReview(null)} className="km-btn-outline">
                 Cancel
               </button>
-              <button type="submit" disabled={savingEdit} className="km-btn-primary">
+              <button type="submit" disabled={savingEdit} className="km-btn-amber">
                 {savingEdit ? 'Saving...' : 'Save changes'}
               </button>
             </div>
@@ -326,91 +357,108 @@ function ReviewsContent() {
         </div>
       )}
 
-      {/* Review cards grid */}
+      {/* Review ticket grid */}
       {loading ? (
-        <div className="km-card p-8 text-center text-sm text-gray-500">Reviews load hocche...</div>
+        <div className="km-card p-10 text-center text-sm text-ink-muted">Loading reviews...</div>
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={<MessageSquareHeart className="h-5 w-5" />}
-          title="Kono review pawa jayni"
+          title="No reviews found"
           description={
             isReceiver
-              ? 'Tomar delivered claim thakle "Add Review" click kore prothom review dao.'
-              : 'Ekhono kono donor review post kora hoyni.'
+              ? 'Have a delivered claim? Click Add review to share your feedback.'
+              : 'No donor reviews match your filters yet.'
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filtered.map((r) => {
             const isOwner = user && String(user.id) === String(r.receiverId);
             const canEdit = isOwner && isReceiver;
             const canDelete = isOwner || isAdmin;
+            const tone = ratingTone(r.rating);
 
             return (
-              <div key={r.id} className="km-card-hover flex flex-col p-5">
-                <div className="flex items-start justify-between gap-2">
-                  <Link href={`/reviews/${r.id}`} className="text-base font-bold text-gray-900 hover:text-brand-700">
-                    {r.donor?.name || `Donor ${r.donorId}`}
-                  </Link>
-                  <StatusBadge
-                    label={`${r.rating} / 5`}
-                    variant={r.rating >= 4 ? 'green' : r.rating === 3 ? 'amber' : 'red'}
+              <TicketCard
+                key={r.id}
+                stub={
+                  <RingGauge
+                    value={r.rating}
+                    max={5}
+                    label={`${r.rating}.0`}
+                    sublabel="stars"
+                    tone={tone}
                   />
-                </div>
-
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <span className="km-chip">claim #{r.claimId}</span>
-                  <span className="km-chip">by {r.receiver?.name || r.receiverId}</span>
-                </div>
-
-                <div className="mt-3">
-                  <StarRating value={r.rating} size="sm" />
-                </div>
-
-                <p className="mt-2.5 flex-1 text-sm leading-relaxed text-gray-700">
-                  {r.comment || 'No comment written.'}
-                </p>
-
-                <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-3 text-xs">
-                  <span className="text-gray-400">{timeAgo(r.createdAt)}</span>
-                  <div className="flex items-center gap-3 font-medium">
-                    <Link href={`/reviews/${r.id}`} className="text-gray-600 hover:text-brand-700">
-                      View
+                }
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <Link
+                      href={`/reviews/${r.id}`}
+                      className="line-clamp-1 font-display text-[15px] font-bold text-ink hover:text-forest-700"
+                    >
+                      {r.donor?.name || `Donor ${r.donorId}`}
                     </Link>
-                    {canEdit && (
-                      <button
-                        type="button"
-                        onClick={() => openEdit(r)}
-                        className="text-brand-600 hover:underline"
-                      >
-                        Edit
-                      </button>
-                    )}
-                    {canDelete && (
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(r)}
-                        className="text-red-700 hover:underline"
-                      >
-                        Delete
-                      </button>
-                    )}
+                    <StatusBadge label={`${r.rating}/5`} variant={tone} />
+                  </div>
+                  <p className="mt-0.5 text-xs text-ink-subtle">claim #{r.claimId}</p>
+                  <div className="mt-2 flex items-center gap-1.5 text-xs text-ink-muted">
+                    <User className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
+                    <span className="truncate">{r.receiver?.name || r.receiverId} · {timeAgo(r.createdAt)}</span>
+                  </div>
+                  <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-ink">
+                    {r.comment || 'No written comment.'}
+                  </p>
+                </div>
+
+                <div className="mt-3.5">
+                  <SegmentedBar value={r.rating} max={5} segments={5} tone={tone} />
+                  <div className="mt-3 flex items-center justify-between gap-2 text-xs font-medium">
+                    <Link href={`/reviews/${r.id}`} className="text-ink-muted hover:text-forest-900">
+                      Details
+                    </Link>
+                    <div className="flex items-center gap-3">
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => openEdit(r)}
+                          className="text-forest-700 hover:underline"
+                        >
+                          Edit
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(r)}
+                          className="text-brick-600 hover:underline"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
+              </TicketCard>
             );
           })}
         </div>
       )}
 
-      <Pagination page={meta.page} pages={meta.pages} total={meta.total} onPageChange={loadReviews} />
+      <Pagination
+        page={meta.page}
+        pages={meta.pages}
+        total={meta.total}
+        label="reviews"
+        onPageChange={loadReviews}
+      />
     </div>
   );
 }
 
 export default function ReviewsPage() {
   return (
-    <AuthGate roleHint="Reviews dekhte login koro. Receiver review post/edit/delete ar Admin moderate korte parbe.">
+    <AuthGate roleHint="Sign in to browse donor reviews. Receivers can post, edit and delete their own reviews.">
       <ReviewsContent />
     </AuthGate>
   );
