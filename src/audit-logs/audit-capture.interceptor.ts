@@ -7,7 +7,14 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { from, mergeMap, Observable, switchMap } from 'rxjs';
-import { AuditLogsService } from './audit-logs.service.js';
+import { AuditLogsService, type AuditedTable } from './audit-logs.service.js';
+
+const ENTITY_MAP: Record<string, AuditedTable> = {
+  listings: 'food_listings',
+  claims: 'claims',
+  deliveries: 'deliveries',
+  reviews: 'reviews',
+};
 
 @Injectable()
 export class AuditCaptureInterceptor implements NestInterceptor {
@@ -18,19 +25,21 @@ export class AuditCaptureInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const request = context
       .switchToHttp()
-      .getRequest<Request & { user?: { id?: number } }>();
+      .getRequest<Request & { user?: { id?: string | number } }>();
     const method = request.method.toUpperCase();
     const parts = request.path.split('/').filter(Boolean);
-    const index = parts.findIndex((part) =>
-      ['listings', 'claims'].includes(part),
-    );
-    if (index < 0 || !['POST', 'PATCH', 'PUT', 'DELETE'].includes(method))
-      return next.handle();
+    const index = parts.findIndex((part) => part in ENTITY_MAP);
 
-    const entity = parts[index] === 'listings' ? 'food_listings' : 'claims';
+    if (index < 0 || !['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) {
+      return next.handle();
+    }
+
+    const entity = ENTITY_MAP[parts[index]];
     const action =
       method === 'POST' ? 'CREATE' : method === 'DELETE' ? 'DELETE' : 'UPDATE';
-    const entityId = parts[index + 1] ?? null;
+    const rawEntityId = parts[index + 1];
+    const entityId = rawEntityId && /^\d+$/.test(rawEntityId) ? rawEntityId : null;
+
     const before = entityId
       ? this.auditLogs.snapshot(entity, entityId).catch(() => null)
       : Promise.resolve(null);
