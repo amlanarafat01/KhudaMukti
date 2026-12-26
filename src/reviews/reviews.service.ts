@@ -6,13 +6,19 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { PaginationQueryDto } from '../common/dto/pagination-query.dto.js';
 
 import { Review } from './entities/review.entity.js';
 import { Delivery } from '../deliveries/entities/delivery.entity.js';
 import { FoodListing } from '../food-listing/entities/food-listing.entity.js';
 import { CreateReviewDto } from './dto/create-review.dto.js';
+import { QueryReviewDto } from './dto/query-review.dto.js';
 import { UpdateReviewDto } from './dto/update-review.dto.js';
+
+export interface ReviewSummary {
+  total: number;
+  averageRating: number;
+  distribution: Record<1 | 2 | 3 | 4 | 5, number>;
+}
 
 @Injectable()
 export class ReviewsService {
@@ -78,12 +84,80 @@ export class ReviewsService {
     }
   }
 
-  async findAll(query: PaginationQueryDto) {
-    const [items, total] = await this.reviewRepository.findAndCount({
-      order: { createdAt: 'DESC' },
-      skip: (query.page - 1) * query.limit,
-      take: query.limit,
-    });
+  async getSummary(donorId?: string): Promise<ReviewSummary> {
+    const qb = this.reviewRepository
+      .createQueryBuilder('review')
+      .select('review.rating', 'rating')
+      .addSelect('COUNT(*)', 'count');
+
+    if (donorId?.trim()) {
+      qb.where('review.donorId = :donorId', { donorId: donorId.trim() });
+    }
+
+    const rows = await qb.groupBy('review.rating').getRawMany<{
+      rating: string | number;
+      count: string | number;
+    }>();
+
+    const distribution: Record<1 | 2 | 3 | 4 | 5, number> = {
+      1: 0,
+      2: 0,
+      3: 0,
+      4: 0,
+      5: 0,
+    };
+
+    let total = 0;
+    let weighted = 0;
+
+    for (const row of rows) {
+      const star = Number(row.rating) as 1 | 2 | 3 | 4 | 5;
+      const count = Number(row.count);
+      if (star >= 1 && star <= 5 && Number.isFinite(count)) {
+        distribution[star] = count;
+        total += count;
+        weighted += star * count;
+      }
+    }
+
+    return {
+      total,
+      averageRating: total > 0 ? Math.round((weighted / total) * 100) / 100 : 0,
+      distribution,
+    };
+  }
+
+  async findAll(query: QueryReviewDto) {
+    const qb = this.reviewRepository
+      .createQueryBuilder('review')
+      .leftJoinAndSelect('review.receiver', 'receiver')
+      .leftJoinAndSelect('review.donor', 'donor');
+
+    if (query.rating !== undefined) {
+      qb.andWhere('review.rating = :rating', { rating: query.rating });
+    }
+    if (query.minRating !== undefined) {
+      qb.andWhere('review.rating >= :minRating', { minRating: query.minRating });
+    }
+    if (query.maxRating !== undefined) {
+      qb.andWhere('review.rating <= :maxRating', { maxRating: query.maxRating });
+    }
+    if (query.donorId?.trim()) {
+      qb.andWhere('review.donorId = :donorId', { donorId: query.donorId.trim() });
+    }
+    if (query.search?.trim()) {
+      const term = `%${query.search.trim()}%`;
+      qb.andWhere(
+        '(review.comment ILIKE :term OR review.donorId ILIKE :term OR review.receiverId ILIKE :term OR donor.name ILIKE :term OR receiver.name ILIKE :term OR CAST(review.claimId AS text) ILIKE :term)',
+        { term },
+      );
+    }
+
+    qb.orderBy('review.createdAt', 'DESC')
+      .skip((query.page - 1) * query.limit)
+      .take(query.limit);
+
+    const [items, total] = await qb.getManyAndCount();
     return {
       items,
       meta: {
