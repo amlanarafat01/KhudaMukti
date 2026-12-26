@@ -7,11 +7,19 @@ import type {
   DeliveryStatus,
   PaginationMeta,
   Review,
+  ReviewSummary,
   UserRole,
 } from '@/types';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || '/api/proxy';
 const TOKEN_KEY = 'km_access_token';
+
+type UnauthorizedListener = () => void;
+let onUnauthorized: UnauthorizedListener | null = null;
+
+export function setUnauthorizedHandler(handler: UnauthorizedListener | null): void {
+  onUnauthorized = handler;
+}
 
 export class ApiError extends Error {
   statusCode: number;
@@ -72,7 +80,7 @@ async function request<T>(
     });
   } catch {
     throw new ApiError(
-      'Backend API er sathe connect kora jacche na. NestJS server localhost:3000 e cholche kina check koro.',
+      'Unable to reach the backend API. Make sure the NestJS server is running on localhost:3000.',
       0,
       path,
     );
@@ -88,12 +96,25 @@ async function request<T>(
   }
 
   if (!response.ok) {
-    const err = payload as { message?: string | string[]; statusCode?: number; path?: string; timestamp?: string } | null;
+    const err = payload as {
+      message?: string | string[];
+      statusCode?: number;
+      path?: string;
+      timestamp?: string;
+    } | null;
+    const statusCode = err?.statusCode ?? response.status;
     const rawMsg = err?.message;
     const msg = Array.isArray(rawMsg)
       ? rawMsg.join(', ')
-      : rawMsg || `Request failed with status ${response.status}`;
-    throw new ApiError(msg, err?.statusCode ?? response.status, err?.path ?? path, err?.timestamp);
+      : rawMsg || `Request failed with status ${statusCode}`;
+
+    // Auto-clear expired sessions on 401 for non-auth routes
+    if (statusCode === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/register')) {
+      setStoredToken(null);
+      if (onUnauthorized) onUnauthorized();
+    }
+
+    throw new ApiError(msg, statusCode, err?.path ?? path, err?.timestamp);
   }
 
   if (payload && typeof payload === 'object' && 'success' in (payload as object)) {
@@ -114,16 +135,34 @@ export interface PaginatedResult<T> {
   durationMs?: number;
 }
 
-function toPaginated<T>(env: ApiEnvelope<T[]>, fallbackPage: number, fallbackLimit: number): PaginatedResult<T> {
+function toPaginated<T>(
+  env: ApiEnvelope<T[]>,
+  fallbackPage: number,
+  fallbackLimit: number,
+): PaginatedResult<T> {
   const items = Array.isArray(env.data) ? env.data : [];
   const meta: PaginationMeta = {
     page: typeof env.meta?.page === 'number' ? env.meta.page : fallbackPage,
     limit: typeof env.meta?.limit === 'number' ? env.meta.limit : fallbackLimit,
     total: typeof env.meta?.total === 'number' ? env.meta.total : items.length,
-    pages: typeof env.meta?.pages === 'number' ? env.meta.pages : Math.max(1, Math.ceil(items.length / fallbackLimit)),
+    pages:
+      typeof env.meta?.pages === 'number'
+        ? env.meta.pages
+        : Math.max(1, Math.ceil(items.length / fallbackLimit)),
     durationMs: typeof env.meta?.durationMs === 'number' ? env.meta.durationMs : undefined,
   };
   return { items, meta, durationMs: meta.durationMs };
+}
+
+function qs(params: Record<string, string | number | undefined | null>): string {
+  const sp = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && String(v).trim() !== '') {
+      sp.set(k, String(v));
+    }
+  });
+  const str = sp.toString();
+  return str ? `?${str}` : '';
 }
 
 export const api = {
@@ -156,8 +195,31 @@ export const api = {
 
   // Deliveries (Member 4)
   async getOpenDeliveries(page = 1, limit = 20): Promise<PaginatedResult<Delivery>> {
-    const res = await request<Delivery[]>(`/deliveries/open?page=${page}&limit=${limit}`);
+    const res = await request<Delivery[]>(`/deliveries/open${qs({ page, limit })}`);
     return toPaginated(res, page, limit);
+  },
+
+  async getMyDeliveries(
+    page = 1,
+    limit = 20,
+    status?: DeliveryStatus,
+  ): Promise<PaginatedResult<Delivery>> {
+    const res = await request<Delivery[]>(`/deliveries/my${qs({ page, limit, status })}`);
+    return toPaginated(res, page, limit);
+  },
+
+  async getAllDeliveries(
+    page = 1,
+    limit = 20,
+    status?: DeliveryStatus,
+  ): Promise<PaginatedResult<Delivery>> {
+    const res = await request<Delivery[]>(`/deliveries${qs({ page, limit, status })}`);
+    return toPaginated(res, page, limit);
+  },
+
+  async getDelivery(id: number): Promise<Delivery> {
+    const res = await request<Delivery>(`/deliveries/${id}`);
+    return res.data;
   },
 
   async acceptDelivery(id: number): Promise<Delivery> {
@@ -165,7 +227,10 @@ export const api = {
     return res.data;
   },
 
-  async updateDeliveryStatus(id: number, status: Extract<DeliveryStatus, 'PICKED_UP' | 'DELIVERED'>): Promise<Delivery> {
+  async updateDeliveryStatus(
+    id: number,
+    status: Extract<DeliveryStatus, 'PICKED_UP' | 'DELIVERED'>,
+  ): Promise<Delivery> {
     const res = await request<Delivery>(`/deliveries/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
@@ -189,9 +254,18 @@ export const api = {
   },
 
   // Reviews (Member 4)
-  async getReviews(page = 1, limit = 20): Promise<PaginatedResult<Review>> {
-    const res = await request<Review[]>(`/reviews?page=${page}&limit=${limit}`);
+  async getReviews(
+    page = 1,
+    limit = 20,
+    filters: { rating?: number; minRating?: number; maxRating?: number; donorId?: string; search?: string } = {},
+  ): Promise<PaginatedResult<Review>> {
+    const res = await request<Review[]>(`/reviews${qs({ page, limit, ...filters })}`);
     return toPaginated(res, page, limit);
+  },
+
+  async getReviewsSummary(donorId?: string): Promise<ReviewSummary> {
+    const res = await request<ReviewSummary>(`/reviews/summary${qs({ donorId })}`);
+    return res.data;
   },
 
   async getReview(id: number): Promise<Review> {
@@ -223,14 +297,18 @@ export const api = {
   },
 
   // Audit Logs (Member 4)
-  async getAuditLogs(page = 1, limit = 20): Promise<PaginatedResult<AuditLog>> {
-    const res = await request<AuditLog[]>(`/audit-logs?page=${page}&limit=${limit}`);
+  async getAuditLogs(
+    page = 1,
+    limit = 20,
+    filters: { action?: string; entity?: string; search?: string } = {},
+  ): Promise<PaginatedResult<AuditLog>> {
+    const res = await request<AuditLog[]>(`/audit-logs${qs({ page, limit, ...filters })}`);
     return toPaginated(res, page, limit);
   },
 
-  // Helper endpoint (Member 3) — used for optional claim dropdowns in create forms
+  // Helper endpoint (Member 3)
   async getClaims(page = 1, limit = 50): Promise<PaginatedResult<ClaimSummary>> {
-    const res = await request<ClaimSummary[]>(`/claims?page=${page}&limit=${limit}`);
+    const res = await request<ClaimSummary[]>(`/claims${qs({ page, limit })}`);
     return toPaginated(res, page, limit);
   },
 };

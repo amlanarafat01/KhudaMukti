@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { api, getStoredToken, setStoredToken } from '@/lib/api';
+import { api, getStoredToken, setStoredToken, setUnauthorizedHandler } from '@/lib/api';
 import type { AuthUser, UserRole } from '@/types';
 
 interface AuthContextValue {
@@ -30,6 +30,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setStoredToken(null);
     setToken(null);
     setUser(null);
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setToken(null);
+      setUser(null);
+    });
+    return () => setUnauthorizedHandler(null);
   }, []);
 
   const refreshProfile = useCallback(async () => {

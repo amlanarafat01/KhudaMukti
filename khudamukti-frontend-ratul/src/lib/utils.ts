@@ -71,21 +71,63 @@ export function prettyJson(value: unknown): string {
   }
 }
 
-export function summarizeDiffKeys(oldVal: unknown, newVal: unknown): string[] {
+export interface DiffEntry {
+  key: string;
+  oldVal: unknown;
+  newVal: unknown;
+}
+
+export function computeDiffEntries(oldVal: unknown, newVal: unknown): DiffEntry[] {
   const keys = new Set<string>();
-  if (oldVal && typeof oldVal === 'object' && !Array.isArray(oldVal)) {
-    Object.keys(oldVal as Record<string, unknown>).forEach((k) => keys.add(k));
-  }
-  if (newVal && typeof newVal === 'object' && !Array.isArray(newVal)) {
-    Object.keys(newVal as Record<string, unknown>).forEach((k) => keys.add(k));
-  }
-  const changed: string[] = [];
-  const o = (oldVal ?? {}) as Record<string, unknown>;
-  const n = (newVal ?? {}) as Record<string, unknown>;
+  const o = oldVal && typeof oldVal === 'object' && !Array.isArray(oldVal)
+    ? (oldVal as Record<string, unknown>)
+    : {};
+  const n = newVal && typeof newVal === 'object' && !Array.isArray(newVal)
+    ? (newVal as Record<string, unknown>)
+    : {};
+  Object.keys(o).forEach((k) => keys.add(k));
+  Object.keys(n).forEach((k) => keys.add(k));
+
+  const diffs: DiffEntry[] = [];
   for (const key of keys) {
     if (JSON.stringify(o[key]) !== JSON.stringify(n[key])) {
-      changed.push(key);
+      diffs.push({ key, oldVal: o[key], newVal: n[key] });
     }
   }
-  return changed;
+  return diffs;
+}
+
+export function summarizeDiffKeys(oldVal: unknown, newVal: unknown): string[] {
+  return computeDiffEntries(oldVal, newVal).map((d) => d.key);
+}
+
+export function formatInlineValue(value: unknown): string {
+  if (value === undefined) return '—';
+  if (value === null) return 'null';
+  if (typeof value === 'string') return value.length > 80 ? `${value.slice(0, 80)}…` : value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  try {
+    const s = JSON.stringify(value);
+    return s.length > 80 ? `${s.slice(0, 80)}…` : s;
+  } catch {
+    return String(value);
+  }
+}
+
+export function downloadTextFile(filename: string, content: string, mimeType: string): void {
+  if (typeof window === 'undefined') return;
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+export function csvEscape(value: unknown): string {
+  const str = value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+  return `"${str.replace(/"/g, '""')}"`;
 }

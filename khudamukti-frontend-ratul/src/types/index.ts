@@ -99,6 +99,12 @@ export interface AuditLog {
   createdAt: string;
 }
 
+export interface ReviewSummary {
+  total: number;
+  averageRating: number;
+  distribution: Record<1 | 2 | 3 | 4 | 5, number>;
+}
+
 export interface DemoAccount {
   label: string;
   role: UserRole;
