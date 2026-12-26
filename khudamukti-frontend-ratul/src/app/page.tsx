@@ -188,8 +188,13 @@ export default function HomePage() {
       }
 
       if (user.role === 'VOLUNTEER') {
-        const local = loadTrackedDeliveries(user.id);
-        if (!cancelled) setTracked(local);
+        try {
+          const myRes = await api.getMyDeliveries(1, 50);
+          if (!cancelled) setTracked(myRes.items);
+        } catch {
+          const local = loadTrackedDeliveries(user.id);
+          if (!cancelled) setTracked(local);
+        }
         try {
           const delRes = await api.getOpenDeliveries(1, 6);
           if (!cancelled) {

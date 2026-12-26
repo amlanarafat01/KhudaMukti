@@ -9,7 +9,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Trash2,
   Truck,
   User,
 } from 'lucide-react';
@@ -17,10 +16,12 @@ import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { useToast } from '@/components/ToastProvider';
 import { AuthGate } from '@/components/AuthGate';
+import { ConfirmModal } from '@/components/ConfirmModal';
 import { DeliveryStatusBadge } from '@/components/StatusBadge';
 import { RingGauge, type RingTone } from '@/components/RingGauge';
 import { SegmentedBar } from '@/components/SegmentedBar';
 import { TicketCard } from '@/components/TicketCard';
+import { TicketGridSkeleton } from '@/components/Skeletons';
 import { Pagination } from '@/components/Pagination';
 import { EmptyState } from '@/components/EmptyState';
 import {
@@ -61,6 +62,7 @@ function DeliveriesContent() {
   const [openDeliveries, setOpenDeliveries] = useState<Delivery[]>([]);
   const [meta, setMeta] = useState({ page: 1, limit: 20, total: 0, pages: 1 });
   const [tracked, setTracked] = useState<Delivery[]>([]);
+  const [usingServerMy, setUsingServerMy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
 
@@ -68,13 +70,15 @@ function DeliveriesContent() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'OPEN' | 'ACCEPTED' | 'PICKED_UP' | 'DELIVERED'>('ALL');
 
-  // Admin create / delete states
+  // Admin states
   const [claimIdInput, setClaimIdInput] = useState('');
   const [claims, setClaims] = useState<ClaimSummary[]>([]);
   const [creating, setCreating] = useState(false);
-  const [adminCreated, setAdminCreated] = useState<Delivery[]>([]);
-  const [deleteIdInput, setDeleteIdInput] = useState('');
-  const [deletingManual, setDeletingManual] = useState(false);
+  const [adminDeliveries, setAdminDeliveries] = useState<Delivery[]>([]);
+  const [adminMeta, setAdminMeta] = useState({ page: 1, limit: 20, total: 0, pages: 1 });
+  const [adminUsingServer, setAdminUsingServer] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const isVolunteer = user?.role === 'VOLUNTEER';
   const isAdmin = user?.role === 'ADMIN';
@@ -87,9 +91,18 @@ function DeliveriesContent() {
         const res = await api.getOpenDeliveries(page, 20);
         setOpenDeliveries(res.items);
         setMeta(res.meta);
-        setTracked(loadTrackedDeliveries(user.id));
       } catch (err) {
-        showToast(err instanceof ApiError ? err.message : 'Could not load deliveries', 'error');
+        showToast(err instanceof ApiError ? err.message : 'Could not load open deliveries', 'error');
+      }
+
+      // Prefer real DB endpoint GET /deliveries/my; fall back cleanly to localStorage cache if unavailable
+      try {
+        const myRes = await api.getMyDeliveries(1, 50);
+        setTracked(myRes.items);
+        setUsingServerMy(true);
+      } catch {
+        setTracked(loadTrackedDeliveries(user.id));
+        setUsingServerMy(false);
       } finally {
         setLoading(false);
       }
@@ -97,28 +110,45 @@ function DeliveriesContent() {
     [user, isVolunteer, showToast],
   );
 
-  const loadAdminClaims = useCallback(async () => {
-    if (!user || !isAdmin) return;
-    setTracked(loadTrackedDeliveries(user.id));
-    try {
-      const res = await api.getClaims(1, 50);
-      setClaims(res.items);
-    } catch {
-      // optional helper dropdown
-    }
-  }, [user, isAdmin]);
+  const loadAdminData = useCallback(
+    async (page = 1) => {
+      if (!user || !isAdmin) return;
+      setLoading(true);
+      const statusParam = statusFilter === 'ALL' ? undefined : (statusFilter as DeliveryStatus);
+      try {
+        const allRes = await api.getAllDeliveries(page, 20, statusParam);
+        setAdminDeliveries(allRes.items);
+        setAdminMeta(allRes.meta);
+        setAdminUsingServer(true);
+      } catch {
+        setAdminDeliveries(loadTrackedDeliveries(user.id));
+        setAdminUsingServer(false);
+      }
+
+      try {
+        const res = await api.getClaims(1, 50);
+        setClaims(res.items);
+      } catch {
+        // optional dropdown helper
+      } finally {
+        setLoading(false);
+      }
+    },
+    [user, isAdmin, statusFilter],
+  );
 
   useEffect(() => {
     if (isVolunteer) loadVolunteerData(1);
-    else if (isAdmin) loadAdminClaims();
-  }, [isVolunteer, isAdmin, loadVolunteerData, loadAdminClaims]);
+    else if (isAdmin) loadAdminData(1);
+  }, [isVolunteer, isAdmin, loadVolunteerData, loadAdminData]);
 
   const handleAccept = async (delivery: Delivery) => {
     if (!user) return;
     setBusyId(delivery.id);
     try {
       const updated = await api.acceptDelivery(delivery.id);
-      setTracked(saveTrackedDelivery(user.id, updated));
+      saveTrackedDelivery(user.id, updated);
+      setTracked((prev) => [updated, ...prev.filter((i) => i.id !== updated.id)]);
       setOpenDeliveries((prev) => prev.filter((item) => item.id !== delivery.id));
       setMeta((prev) => ({ ...prev, total: Math.max(0, prev.total - 1) }));
       showToast(`Delivery #${delivery.id} accepted.`, 'success');
@@ -134,7 +164,8 @@ function DeliveriesContent() {
     setBusyId(delivery.id);
     try {
       const updated = await api.updateDeliveryStatus(delivery.id, nextStatus);
-      setTracked(saveTrackedDelivery(user.id, updated));
+      saveTrackedDelivery(user.id, updated);
+      setTracked((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
       showToast(
         nextStatus === 'PICKED_UP'
           ? `Delivery #${delivery.id} marked as picked up.`
@@ -158,8 +189,9 @@ function DeliveriesContent() {
     setCreating(true);
     try {
       const created = await api.createDelivery(numericId);
-      setAdminCreated((prev) => [created, ...prev]);
-      if (user) setTracked(saveTrackedDelivery(user.id, created));
+      setAdminDeliveries((prev) => [created, ...prev.filter((i) => i.id !== created.id)]);
+      setAdminMeta((prev) => ({ ...prev, total: prev.total + 1 }));
+      if (user) saveTrackedDelivery(user.id, created);
       setClaimIdInput('');
       showToast(`Delivery #${created.id} created for Claim #${numericId}.`, 'success');
     } catch (err) {
@@ -169,32 +201,21 @@ function DeliveriesContent() {
     }
   };
 
-  const handleAdminDelete = async (id: number) => {
-    if (!window.confirm(`Permanently delete Delivery #${id}?`)) return;
-    setBusyId(id);
+  const confirmAdminDelete = async () => {
+    if (pendingDeleteId === null) return;
+    setDeleting(true);
     try {
-      await api.deleteDelivery(id);
-      setAdminCreated((prev) => prev.filter((item) => item.id !== id));
-      if (user) setTracked(removeTrackedDelivery(user.id, id));
-      showToast(`Delivery #${id} deleted.`, 'success');
+      await api.deleteDelivery(pendingDeleteId);
+      setAdminDeliveries((prev) => prev.filter((item) => item.id !== pendingDeleteId));
+      setAdminMeta((prev) => ({ ...prev, total: Math.max(0, prev.total - 1) }));
+      if (user) removeTrackedDelivery(user.id, pendingDeleteId);
+      showToast(`Delivery #${pendingDeleteId} deleted.`, 'success');
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : 'Failed to delete delivery', 'error');
     } finally {
-      setBusyId(null);
+      setDeleting(false);
+      setPendingDeleteId(null);
     }
-  };
-
-  const handleAdminDeleteById = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const numericId = Number(deleteIdInput);
-    if (!Number.isInteger(numericId) || numericId < 1) {
-      showToast('Enter a valid Delivery ID.', 'error');
-      return;
-    }
-    setDeletingManual(true);
-    await handleAdminDelete(numericId);
-    setDeleteIdInput('');
-    setDeletingManual(false);
   };
 
   const combinedMatches = useMemo(() => {
@@ -331,18 +352,27 @@ function DeliveriesContent() {
     );
   };
 
-  // ADMIN VIEW
   if (isAdmin) {
-    const adminList = [...adminCreated, ...tracked.filter((t) => !adminCreated.some((a) => a.id === t.id))];
     return (
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-10 sm:px-6 sm:py-12">
-        <div>
-          <h1 className="font-display text-3xl font-extrabold tracking-tight text-forest-900 sm:text-4xl">
-            Deliveries board
-          </h1>
-          <p className="mt-1.5 text-sm text-ink-muted">
-            Create or remove manual delivery tasks for existing claims.
-          </p>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-display text-3xl font-extrabold tracking-tight text-forest-900 sm:text-4xl">
+              Deliveries board
+            </h1>
+            <p className="mt-1.5 text-sm text-ink-muted">
+              Manage all delivery tasks, create one for a claim, or remove an entry.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => loadAdminData(adminMeta.page)}
+            disabled={loading}
+            className="km-btn-outline text-xs"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
         </div>
 
         {/* Create Delivery bar */}
@@ -376,33 +406,36 @@ function DeliveriesContent() {
           </button>
         </form>
 
-        {/* Delete by ID */}
-        <form onSubmit={handleAdminDeleteById} className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-          <span className="text-xs font-medium text-ink-muted">Delete delivery by ID:</span>
-          <input
-            type="number"
-            min={1}
-            required
-            value={deleteIdInput}
-            onChange={(e) => setDeleteIdInput(e.target.value)}
-            placeholder="Delivery ID"
-            className="km-input sm:max-w-[180px]"
-          />
-          <button type="submit" disabled={deletingManual} className="km-btn-danger-outline shrink-0">
-            <Trash2 className="h-3.5 w-3.5" />
-            {deletingManual ? 'Deleting...' : 'Delete'}
-          </button>
-        </form>
+        {/* Status tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {STATUS_TABS.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setStatusFilter(tab.key)}
+                className={cn(statusFilter === tab.key ? 'km-tab-active' : 'km-tab')}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <span className="text-xs text-ink-subtle">
+            {adminUsingServer ? 'Synced with database' : 'Session view (add GET /deliveries on backend)'}
+          </span>
+        </div>
 
-        {adminList.length === 0 ? (
+        {loading ? (
+          <TicketGridSkeleton count={6} />
+        ) : adminDeliveries.length === 0 ? (
           <EmptyState
             icon={<Truck className="h-5 w-5" />}
-            title="No session deliveries yet"
-            description="Create a delivery using POST /deliveries above and it will appear here as a ticket card."
+            title="No deliveries found"
+            description="Create a delivery for a claim above, or wait for receivers to claim food."
           />
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {adminList.map((d) => (
+            {adminDeliveries.map((d) => (
               <TicketCard
                 key={d.id}
                 stub={
@@ -418,36 +451,60 @@ function DeliveriesContent() {
                   <div className="flex items-start justify-between gap-2">
                     <Link
                       href={`/deliveries/${d.id}`}
-                      className="font-display text-[15px] font-bold text-ink hover:text-forest-700"
+                      className="line-clamp-1 font-display text-[15px] font-bold text-ink hover:text-forest-700"
                     >
-                      Claim #{d.claimId}
+                      {d.claim?.listing?.title || `Claim #${d.claimId}`}
                     </Link>
                     <DeliveryStatusBadge status={d.status} />
                   </div>
-                  <p className="mt-1 text-xs text-ink-subtle">{formatDateTime(d.createdAt)}</p>
+                  <p className="mt-1 text-xs text-ink-subtle">
+                    claim #{d.claimId} · {d.volunteer?.name || d.volunteerId || 'unassigned'}
+                  </p>
+                  <p className="mt-1 text-xs text-ink-muted">{formatDateTime(d.createdAt)}</p>
                 </div>
-                <div className="mt-4 flex items-center gap-2">
-                  <Link href={`/deliveries/${d.id}`} className="km-btn-outline flex-1 py-1.5 text-xs">
-                    View
-                  </Link>
-                  <button
-                    type="button"
-                    disabled={busyId === d.id}
-                    onClick={() => handleAdminDelete(d.id)}
-                    className="km-btn-danger-outline px-3.5 py-1.5 text-xs"
-                  >
-                    Delete
-                  </button>
+                <div className="mt-4">
+                  <SegmentedBar value={deliveryProgress(d.status)} tone={statusTone(d.status)} />
+                  <div className="mt-3.5 flex items-center gap-2">
+                    <Link href={`/deliveries/${d.id}`} className="km-btn-outline flex-1 py-1.5 text-xs">
+                      View
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setPendingDeleteId(d.id)}
+                      className="km-btn-danger-outline px-3.5 py-1.5 text-xs"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </div>
               </TicketCard>
             ))}
           </div>
         )}
+
+        {adminUsingServer && (
+          <Pagination
+            page={adminMeta.page}
+            pages={adminMeta.pages}
+            total={adminMeta.total}
+            label="deliveries"
+            onPageChange={(p) => loadAdminData(p)}
+          />
+        )}
+
+        <ConfirmModal
+          open={pendingDeleteId !== null}
+          title={`Delete delivery #${pendingDeleteId}?`}
+          description="This permanently removes the delivery task from the database. You cannot undo this action."
+          confirmLabel="Delete delivery"
+          loading={deleting}
+          onConfirm={confirmAdminDelete}
+          onCancel={() => setPendingDeleteId(null)}
+        />
       </div>
     );
   }
 
-  // VOLUNTEER VIEW (matching Image 2 "Food on the board")
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-10 sm:px-6 sm:py-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -468,13 +525,13 @@ function DeliveriesContent() {
         </button>
       </div>
 
-      {/* Status pill tabs matching Image 2 */}
+      {/* Status pill tabs */}
       <div className="flex flex-wrap items-center gap-2">
         {STATUS_TABS.map((tab) => (
           <button
             key={tab.key}
             type="button"
-            onClick={() => setStatusFilter(tab.key as 'ALL' | DeliveryStatus)}
+            onClick={() => setStatusFilter(tab.key)}
             className={cn(statusFilter === tab.key ? 'km-tab-active' : 'km-tab')}
           >
             {tab.label}
@@ -482,7 +539,7 @@ function DeliveriesContent() {
         ))}
       </div>
 
-      {/* Pill search bar matching Image 2 */}
+      {/* Pill search bar */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -518,7 +575,7 @@ function DeliveriesContent() {
         )}
       </form>
 
-      {/* Open tasks grid */}
+      {/* Open tasks */}
       {(statusFilter === 'ALL' || statusFilter === 'OPEN') && (
         <section className="space-y-4">
           <h2 className="font-display text-lg font-bold text-ink">
@@ -529,7 +586,7 @@ function DeliveriesContent() {
           </h2>
 
           {loading ? (
-            <div className="km-card p-10 text-center text-sm text-ink-muted">Loading open deliveries...</div>
+            <TicketGridSkeleton count={3} />
           ) : combinedMatches.filteredOpen.length === 0 ? (
             <EmptyState
               icon={<Truck className="h-5 w-5" />}
@@ -552,7 +609,7 @@ function DeliveriesContent() {
         </section>
       )}
 
-      {/* Accepted / tracked tasks grid */}
+      {/* My accepted tasks */}
       {statusFilter !== 'OPEN' && (
         <section className="space-y-4 pt-2">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -563,11 +620,13 @@ function DeliveriesContent() {
               </span>
             </h2>
             <span className="text-xs text-ink-subtle">
-              Saved locally after accept (no GET /deliveries/my endpoint yet)
+              {usingServerMy ? 'Synced from database' : 'Saved locally after accept'}
             </span>
           </div>
 
-          {combinedMatches.filteredTracked.length === 0 ? (
+          {loading ? (
+            <TicketGridSkeleton count={3} />
+          ) : combinedMatches.filteredTracked.length === 0 ? (
             <div className="km-card p-6 text-sm text-ink-muted">
               You have not accepted any delivery tasks yet. Click <strong className="text-ink">Accept</strong> on an open task above.
             </div>

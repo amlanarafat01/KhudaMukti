@@ -8,9 +8,11 @@ import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { useToast } from '@/components/ToastProvider';
 import { AuthGate } from '@/components/AuthGate';
+import { ConfirmModal } from '@/components/ConfirmModal';
 import { DeliveryStatusBadge } from '@/components/StatusBadge';
 import { RingGauge } from '@/components/RingGauge';
 import { SegmentedBar } from '@/components/SegmentedBar';
+import { DetailSkeleton } from '@/components/Skeletons';
 import {
   loadTrackedDeliveries,
   removeTrackedDelivery,
@@ -29,6 +31,7 @@ function DeliveryDetailContent() {
   const [delivery, setDelivery] = useState<Delivery | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   useEffect(() => {
     if (!user || !Number.isInteger(deliveryId)) {
@@ -39,6 +42,17 @@ function DeliveryDetailContent() {
     let cancelled = false;
     const load = async () => {
       setLoading(true);
+      try {
+        const fetched = await api.getDelivery(deliveryId);
+        if (!cancelled) {
+          setDelivery(fetched);
+          setLoading(false);
+        }
+        return;
+      } catch {
+        // Fallback for older backend without GET /deliveries/:id
+      }
+
       const localList = loadTrackedDeliveries(user.id);
       const foundLocal = localList.find((d) => d.id === deliveryId);
       if (foundLocal) {
@@ -99,7 +113,6 @@ function DeliveryDetailContent() {
 
   const handleDelete = async () => {
     if (!user || !delivery) return;
-    if (!window.confirm(`Delete Delivery #${delivery.id}?`)) return;
     setBusy(true);
     try {
       await api.deleteDelivery(delivery.id);
@@ -109,28 +122,23 @@ function DeliveryDetailContent() {
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : 'Delete failed', 'error');
       setBusy(false);
+      setShowDeleteModal(false);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-        <div className="km-card p-10 text-center text-sm text-ink-muted">Loading delivery...</div>
-      </div>
-    );
-  }
+  if (loading) return <DetailSkeleton />;
 
   if (!delivery) {
     return (
       <div className="mx-auto max-w-6xl space-y-4 px-4 py-10 sm:px-6">
-        <Link href="/deliveries" className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-muted hover:text-forest-900">
-          <ArrowLeft className="h-4 w-4" />
+        <Link href="/deliveries" className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-forest-900">
+          <ArrowLeft className="h-3.5 w-3.5" />
           All deliveries
         </Link>
         <div className="km-card p-10 text-center">
           <h2 className="font-display text-xl font-bold text-ink">Delivery #{params.id} not found</h2>
           <p className="mt-1.5 text-sm text-ink-muted">
-            It is not in the open board or your accepted tasks queue.
+            It may have been deleted or assigned to another volunteer.
           </p>
         </div>
       </div>
@@ -162,9 +170,7 @@ function DeliveryDetailContent() {
         All deliveries
       </Link>
 
-      {/* Exact 2-column detail layout matching Image 4 & Image 5 */}
       <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
-        {/* Left editorial column */}
         <div className="lg:col-span-7">
           <DeliveryStatusBadge status={delivery.status} />
 
@@ -186,7 +192,6 @@ function DeliveryDetailContent() {
             <p className="mt-6 text-sm leading-relaxed text-ink">{delivery.claim.listing.description}</p>
           )}
 
-          {/* Hairline-divided rows matching Banana Bunches screenshot */}
           <dl className="mt-8 divide-y divide-cream-200 border-t border-cream-200">
             {rows.map(([label, value]) => (
               <div key={label} className="grid grid-cols-1 gap-1 py-4 sm:grid-cols-3 sm:gap-4">
@@ -197,13 +202,12 @@ function DeliveryDetailContent() {
           </dl>
         </div>
 
-        {/* Right dark forest action card matching Banana Bunches screenshot */}
         <div className="rounded-3xl bg-forest-900 p-7 text-white shadow-ticket lg:col-span-5">
           <div className="flex items-center gap-5">
             <RingGauge
               value={pct}
               label={isDone ? 'Done' : `${step}/4`}
-              tone={isDone ? 'green' : delivery.status === 'OPEN' ? 'amber' : 'amber'}
+              tone={isDone ? 'green' : 'amber'}
               size={88}
               strokeWidth={7}
               dark
@@ -219,8 +223,7 @@ function DeliveryDetailContent() {
           <div className="mt-7">
             <p className="text-xs text-forest-200">Workflow progress</p>
             <p className="mt-1 font-display text-3xl font-extrabold text-white">
-              {step}{' '}
-              <span className="text-base font-normal text-forest-200">of 4 steps</span>
+              {step} <span className="text-base font-normal text-forest-200">of 4 steps</span>
             </p>
             <SegmentedBar value={pct} tone="amber" dark className="mt-3.5" />
           </div>
@@ -263,7 +266,7 @@ function DeliveryDetailContent() {
               <button
                 type="button"
                 disabled={busy}
-                onClick={handleDelete}
+                onClick={() => setShowDeleteModal(true)}
                 className="km-btn-outline-dark w-full py-3"
               >
                 Delete
@@ -272,6 +275,16 @@ function DeliveryDetailContent() {
           </div>
         </div>
       </div>
+
+      <ConfirmModal
+        open={showDeleteModal}
+        title={`Delete delivery #${delivery.id}?`}
+        description="This permanently removes the delivery task from the database."
+        confirmLabel="Delete delivery"
+        loading={busy}
+        onConfirm={handleDelete}
+        onCancel={() => setShowDeleteModal(false)}
+      />
     </div>
   );
 }
