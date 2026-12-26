@@ -12,6 +12,7 @@ import { PaginationQueryDto } from '../common/dto/pagination-query.dto.js';
 import { Delivery } from './entities/delivery.entity.js';
 import { DeliveryStatus } from './entities/delivery-status.enum.js';
 import { CreateDeliveryDto } from './dto/create-delivery.dto.js';
+import { QueryDeliveryDto } from './dto/query-delivery.dto.js';
 import { UpdateDeliveryStatusDto } from './dto/update-delivery-status.dto.js';
 import { Claim } from '../claims/entities/claim.entity.js';
 
@@ -78,6 +79,64 @@ export class DeliveriesService {
         pages: Math.ceil(total / query.limit),
       },
     };
+  }
+
+  async findMyDeliveries(volunteerId: string, query: QueryDeliveryDto) {
+    const where: { volunteerId: string; status?: DeliveryStatus } = {
+      volunteerId,
+    };
+    if (query.status) {
+      where.status = query.status;
+    }
+    const [items, total] = await this.deliveryRepository.findAndCount({
+      where,
+      order: { updatedAt: 'DESC' },
+      skip: (query.page - 1) * query.limit,
+      take: query.limit,
+    });
+    return {
+      items,
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        pages: Math.ceil(total / query.limit),
+      },
+    };
+  }
+
+  async findAll(query: QueryDeliveryDto) {
+    const where = query.status ? { status: query.status } : {};
+    const [items, total] = await this.deliveryRepository.findAndCount({
+      where,
+      order: { createdAt: 'DESC' },
+      skip: (query.page - 1) * query.limit,
+      take: query.limit,
+    });
+    return {
+      items,
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        pages: Math.ceil(total / query.limit),
+      },
+    };
+  }
+
+  async findOne(id: number, userId: string, role: string): Promise<Delivery> {
+    const delivery = await this.deliveryRepository.findOne({ where: { id } });
+    if (!delivery) {
+      throw new NotFoundException('Delivery not found');
+    }
+    if (
+      role !== 'ADMIN' &&
+      delivery.status !== DeliveryStatus.OPEN &&
+      delivery.volunteerId !== userId
+    ) {
+      throw new ForbiddenException('You do not have access to this delivery');
+    }
+    return delivery;
   }
 
   async acceptDelivery(id: number, volunteerId: string): Promise<Delivery> {
