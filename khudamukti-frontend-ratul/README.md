@@ -1,12 +1,12 @@
 # KhudaMukti — Member 4 Frontend (Next.js + TypeScript)
 
 Built for **Anis Mahmud Ratul** (`23-51922-2`, Member 4) covering:
-- **Deliveries** (`GET /deliveries/open`, `PATCH /deliveries/:id/accept`, `PATCH /deliveries/:id/status`, Admin `POST /deliveries`, `DELETE /deliveries/:id`)
-- **Reviews** (`GET /reviews`, `GET /reviews/:id`, `POST /reviews`, `PATCH /reviews/:id`, `DELETE /reviews/:id`)
-- **Audit Logs** (`GET /audit-logs` with expandable Old vs New JSON diff viewer & pagination)
-- **Auth** (`POST /auth/login`, `POST /auth/register`, `GET /auth/me` with 1-click seeded demo account buttons)
+- **Deliveries** (`GET /deliveries/open`, `GET /deliveries/my`, `GET /deliveries`, `GET /deliveries/:id`, `PATCH /deliveries/:id/accept`, `PATCH /deliveries/:id/status`, Admin `POST /deliveries`, `DELETE /deliveries/:id`)
+- **Reviews** (`GET /reviews`, `GET /reviews/summary`, `GET /reviews/:id`, `POST /reviews`, `PATCH /reviews/:id`, `DELETE /reviews/:id`)
+- **Audit Logs** (`GET /audit-logs` with server-side filters, inline field-by-field diff viewer, raw JSON toggle, copy JSON, CSV & JSON export)
+- **Auth** (`POST /auth/login`, `POST /auth/register`, `GET /auth/me` with 1-click seeded demo accounts, password toggle, and auto-logout on `401`)
 
-The UI matches the updated KhudaMukti group design system: deep forest green (`#0d3b2e`), warm cream canvas (`#f7f6f0`), golden amber accents (`#f4b928`), `Bricolage Grotesque` display typography, perforated boarding-pass ticket cards with circular SVG ring gauges, segmented pill progress bars, and dark forest detail cards.
+The UI matches the KhudaMukti group design system: deep forest green (`#0d3b2e`), warm cream canvas (`#f7f6f0`), golden amber accents (`#f4b928`), `Bricolage Grotesque` display typography, perforated ticket cards with SVG ring gauges, segmented progress bars, dark forest detail cards, custom confirmation modals, skeleton loaders, error/404 boundaries, and brand favicon.
 
 ## Run Locally
 
@@ -30,18 +30,12 @@ The UI matches the updated KhudaMukti group design system: deep forest green (`#
 
 ## Seeded Demo Accounts (password: `Password@123`)
 
-| Role | Email | What you can do in Member 4 UI |
+| Role | Email | Capabilities in Member 4 UI |
 |---|---|---|
-| VOLUNTEER | `volunteer@khudamukti.test` | Browse open deliveries, accept tasks, advance `PICKED_UP` -> `DELIVERED` |
-| RECEIVER | `receiver@khudamukti.test` | Create, view, edit, and delete own donor reviews after delivery |
-| ADMIN | `admin@khudamukti.test` | Inspect paginated audit logs + JSON diffs, create/delete deliveries, delete reviews |
-| DONOR | `donor@khudamukti.test` | Browse and read donor reviews |
+| VOLUNTEER | `volunteer@khudamukti.test` | Browse open deliveries, view assigned tasks, accept & advance `PICKED_UP` → `DELIVERED` |
+| RECEIVER | `receiver@khudamukti.test` | View rating distribution, create/edit/delete own donor reviews |
+| ADMIN | `admin@khudamukti.test` | Filter/export audit logs with inline diffs, manage all deliveries, moderate reviews |
+| DONOR | `donor@khudamukti.test` | Browse and read community donor reviews |
 
-## Note on Volunteer Accepted Tasks
-The merged NestJS backend does not expose `GET /deliveries/my`. After a volunteer accepts a task or updates its status, this frontend caches the returned `Delivery` objects in `localStorage` (scoped by user ID) so accepted tasks stay visible across reloads.
-
-## Scripts
-- `npm run dev` — Start dev server on port 3001
-- `npm run build` — Production build
-- `npm run start` — Start production server on port 3001
-- `npm run typecheck` — TypeScript strict check
+## Backward Compatibility
+If run against an older version of the backend without `GET /deliveries/my`, `GET /deliveries`, `GET /deliveries/:id`, or `GET /reviews/summary`, the frontend gracefully falls back to client-side summaries and `localStorage` caching.

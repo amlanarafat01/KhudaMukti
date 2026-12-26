@@ -1,15 +1,33 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, ClipboardList, RefreshCw, Search } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  ClipboardList,
+  Copy,
+  Download,
+  RefreshCw,
+  Search,
+} from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { useToast } from '@/components/ToastProvider';
 import { AuthGate } from '@/components/AuthGate';
 import { AuditActionBadge } from '@/components/StatusBadge';
 import { RingGauge, type RingTone } from '@/components/RingGauge';
+import { AuditListSkeleton } from '@/components/Skeletons';
 import { Pagination } from '@/components/Pagination';
 import { EmptyState } from '@/components/EmptyState';
-import { cn, formatDateTime, prettyJson, summarizeDiffKeys } from '@/lib/utils';
+import {
+  cn,
+  computeDiffEntries,
+  csvEscape,
+  downloadTextFile,
+  formatDateTime,
+  formatInlineValue,
+  prettyJson,
+} from '@/lib/utils';
 import type { AuditLog } from '@/types';
 
 const ACTION_TABS = [
@@ -18,6 +36,8 @@ const ACTION_TABS = [
   { key: 'UPDATE', label: 'Update' },
   { key: 'DELETE', label: 'Delete' },
 ];
+
+const ENTITIES = ['food_listings', 'claims', 'deliveries', 'reviews'];
 
 function actionTone(action: string): RingTone {
   switch (action.toUpperCase()) {
@@ -45,12 +65,17 @@ function AuditLogsContent() {
   const [actionFilter, setActionFilter] = useState('ALL');
   const [entityFilter, setEntityFilter] = useState('ALL');
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [showRawFor, setShowRawFor] = useState<Record<number, boolean>>({});
 
   const loadLogs = useCallback(
-    async (page = 1) => {
+    async (page = 1, activeAction = actionFilter, activeEntity = entityFilter, activeSearch = searchQuery) => {
       setLoading(true);
       try {
-        const res = await api.getAuditLogs(page, 20);
+        const res = await api.getAuditLogs(page, 20, {
+          action: activeAction === 'ALL' ? undefined : activeAction,
+          entity: activeEntity === 'ALL' ? undefined : activeEntity,
+          search: activeSearch.trim() || undefined,
+        });
         setLogs(res.items);
         setMeta(res.meta);
         setDurationMs(res.durationMs);
@@ -60,34 +85,56 @@ function AuditLogsContent() {
         setLoading(false);
       }
     },
-    [showToast],
+    [actionFilter, entityFilter, searchQuery, showToast],
   );
 
   useEffect(() => {
-    loadLogs(1);
-  }, [loadLogs]);
+    loadLogs(1, actionFilter, entityFilter, searchQuery);
+  }, [actionFilter, entityFilter, searchQuery, loadLogs]);
 
-  const entityOptions = useMemo(() => {
-    const set = new Set<string>();
-    logs.forEach((l) => set.add(l.entity));
-    return Array.from(set).sort();
-  }, [logs]);
+  const handleCopyJson = async (log: AuditLog) => {
+    try {
+      await navigator.clipboard.writeText(prettyJson(log));
+      showToast(`Copied audit log #${log.id} JSON.`, 'success');
+    } catch {
+      showToast('Clipboard copy failed.', 'error');
+    }
+  };
 
-  const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return logs.filter((l) => {
-      if (actionFilter !== 'ALL' && l.action.toUpperCase() !== actionFilter) return false;
-      if (entityFilter !== 'ALL' && l.entity !== entityFilter) return false;
-      if (!q) return true;
-      return (
-        String(l.id).includes(q) ||
-        (l.entity || '').toLowerCase().includes(q) ||
-        (l.entityId || '').toLowerCase().includes(q) ||
-        (l.userId || '').toLowerCase().includes(q) ||
-        (l.ip || '').toLowerCase().includes(q)
-      );
-    });
-  }, [logs, searchQuery, actionFilter, entityFilter]);
+  const handleExportCsv = () => {
+    if (logs.length === 0) return;
+    const headers = ['id', 'action', 'entity', 'entityId', 'userId', 'ip', 'createdAt', 'oldValue', 'newValue'];
+    const lines = [
+      headers.join(','),
+      ...logs.map((l) =>
+        [
+          l.id,
+          l.action,
+          l.entity,
+          l.entityId,
+          l.userId,
+          l.ip,
+          l.createdAt,
+          l.oldValue,
+          l.newValue,
+        ]
+          .map(csvEscape)
+          .join(','),
+      ),
+    ];
+    downloadTextFile(`khudamukti-audit-logs-page-${meta.page}.csv`, lines.join('\n'), 'text/csv;charset=utf-8;');
+    showToast(`Exported ${logs.length} audit rows to CSV.`, 'success');
+  };
+
+  const handleExportJson = () => {
+    if (logs.length === 0) return;
+    downloadTextFile(
+      `khudamukti-audit-logs-page-${meta.page}.json`,
+      prettyJson(logs),
+      'application/json',
+    );
+    showToast(`Exported ${logs.length} audit rows to JSON.`, 'success');
+  };
 
   const createCount = logs.filter((l) => l.action.toUpperCase() === 'CREATE').length;
   const updateCount = logs.filter((l) => l.action.toUpperCase() === 'UPDATE').length;
@@ -101,34 +148,52 @@ function AuditLogsContent() {
             Audit logs
           </h1>
           <p className="mt-1.5 text-sm text-ink-muted">
-            Track every create, update and delete event with before and after JSON snapshots.
+            Inspect create, update and delete events across listings, claims, deliveries and reviews.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           {typeof durationMs === 'number' && (
-            <span className="rounded-full border border-cream-300 bg-white px-3.5 py-1.5 text-xs font-medium text-ink-muted">
+            <span className="rounded-full border border-cream-300 bg-white px-3.5 py-2 text-xs font-medium text-ink-muted">
               {durationMs} ms
             </span>
           )}
           <button
             type="button"
+            onClick={handleExportCsv}
+            disabled={logs.length === 0}
+            className="km-btn-outline px-4 py-2 text-xs"
+          >
+            <Download className="h-3.5 w-3.5" />
+            CSV
+          </button>
+          <button
+            type="button"
+            onClick={handleExportJson}
+            disabled={logs.length === 0}
+            className="km-btn-outline px-4 py-2 text-xs"
+          >
+            <Download className="h-3.5 w-3.5" />
+            JSON
+          </button>
+          <button
+            type="button"
             onClick={() => loadLogs(meta.page)}
             disabled={loading}
-            className="km-btn-forest"
+            className="km-btn-forest py-2 text-xs"
           >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
         </div>
       </div>
 
-      {/* Editorial summary line matching Image 3 */}
+      {/* Editorial summary line */}
       <p className="font-display text-lg text-ink-muted">
-        <strong className="font-bold text-ink">{meta.total} total audit events.</strong>{' '}
+        <strong className="font-bold text-ink">{meta.total} matching audit events.</strong>{' '}
         On this page: {createCount} created, {updateCount} updated and {deleteCount} deleted.
       </p>
 
-      {/* Action pill tabs matching Image 2 */}
+      {/* Action pill tabs */}
       <div className="flex flex-wrap items-center gap-2">
         {ACTION_TABS.map((tab) => (
           <button
@@ -142,7 +207,7 @@ function AuditLogsContent() {
         ))}
       </div>
 
-      {/* Search bar matching Image 2 */}
+      {/* Search bar */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -169,7 +234,7 @@ function AuditLogsContent() {
           className="km-select"
         >
           <option value="ALL">All entities</option>
-          {entityOptions.map((ent) => (
+          {ENTITIES.map((ent) => (
             <option key={ent} value={ent}>
               {ent}
             </option>
@@ -191,20 +256,21 @@ function AuditLogsContent() {
         )}
       </form>
 
-      {/* Expandable ticket-styled log list */}
+      {/* Expandable ticket-styled log list with inline diff */}
       {loading ? (
-        <div className="km-card p-10 text-center text-sm text-ink-muted">Loading audit logs...</div>
-      ) : filtered.length === 0 ? (
+        <AuditListSkeleton count={5} />
+      ) : logs.length === 0 ? (
         <EmptyState
           icon={<ClipboardList className="h-5 w-5" />}
           title="No audit records found"
-          description="Mutations on listings and claims are captured automatically by AuditCaptureInterceptor."
+          description="Mutations on listings, claims, deliveries and reviews are captured automatically by AuditCaptureInterceptor."
         />
       ) : (
         <div className="space-y-3">
-          {filtered.map((log) => {
+          {logs.map((log) => {
             const expanded = expandedId === log.id;
-            const changedKeys = summarizeDiffKeys(log.oldValue, log.newValue);
+            const diffs = computeDiffEntries(log.oldValue, log.newValue);
+            const showRaw = Boolean(showRawFor[log.id]);
             const tone = actionTone(log.action);
             const short = log.action.toUpperCase().slice(0, 3);
 
@@ -215,7 +281,6 @@ function AuditLogsContent() {
                   onClick={() => setExpandedId(expanded ? null : log.id)}
                   className="flex w-full items-stretch text-left transition-colors hover:bg-cream-50/70"
                 >
-                  {/* Perforated mini stub */}
                   <div className="relative flex w-[84px] shrink-0 items-center justify-center border-r border-dashed border-cream-300 py-4 sm:w-[92px]">
                     <span
                       aria-hidden="true"
@@ -234,7 +299,6 @@ function AuditLogsContent() {
                     />
                   </div>
 
-                  {/* Row details */}
                   <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2.5">
@@ -245,6 +309,11 @@ function AuditLogsContent() {
                           {log.entityId ? `#${log.entityId}` : 'no id'}
                         </span>
                         <AuditActionBadge action={log.action} />
+                        {diffs.length > 0 && (
+                          <span className="text-[11px] text-ink-subtle">
+                            {diffs.length} {diffs.length === 1 ? 'field' : 'fields'}
+                          </span>
+                        )}
                       </div>
                       <p className="mt-1 text-xs text-ink-muted">
                         by <code className="font-mono text-ink">{log.userId || 'system'}</code>
@@ -262,38 +331,75 @@ function AuditLogsContent() {
 
                 {expanded && (
                   <div className="border-t border-cream-200 bg-cream-50 px-5 py-5">
-                    {changedKeys.length > 0 && (
-                      <div className="mb-4 flex flex-wrap items-center gap-1.5 text-xs">
-                        <span className="font-semibold text-ink">Changed fields:</span>
-                        {changedKeys.slice(0, 12).map((key) => (
-                          <span
-                            key={key}
-                            className="rounded-full border border-amberx-500/40 bg-amberx-500/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-forest-900"
-                          >
-                            {key}
-                          </span>
-                        ))}
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="font-semibold text-ink">
+                          {showRaw ? 'Raw JSON snapshots' : 'Inline field diff'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShowRawFor((prev) => ({ ...prev, [log.id]: !prev[log.id] }))
+                          }
+                          className="ml-2 rounded-full border border-cream-300 bg-white px-3 py-1 text-[11px] font-medium text-ink hover:border-forest-900/40"
+                        >
+                          {showRaw ? 'Show inline diff' : 'Show raw JSON'}
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyJson(log)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-cream-300 bg-white px-3 py-1 text-[11px] font-medium text-ink hover:border-forest-900/40"
+                      >
+                        <Copy className="h-3 w-3" />
+                        Copy JSON
+                      </button>
+                    </div>
+
+                    {!showRaw && diffs.length > 0 ? (
+                      <div className="overflow-hidden rounded-2xl border border-cream-200 bg-white">
+                        <div className="divide-y divide-cream-100">
+                          {diffs.map((entry) => (
+                            <div
+                              key={entry.key}
+                              className="grid grid-cols-1 gap-2 px-4 py-2.5 text-xs sm:grid-cols-12 sm:items-center"
+                            >
+                              <span className="font-mono font-semibold text-forest-900 sm:col-span-3">
+                                {entry.key}
+                              </span>
+                              <div className="flex flex-wrap items-center gap-2 sm:col-span-9">
+                                <span className="rounded-lg bg-brick-50 px-2 py-0.5 font-mono text-[11px] text-brick-600 line-through">
+                                  {formatInlineValue(entry.oldVal)}
+                                </span>
+                                <ArrowRight className="h-3 w-3 shrink-0 text-ink-subtle" />
+                                <span className="rounded-lg bg-fresh-50 px-2 py-0.5 font-mono text-[11px] text-fresh-600">
+                                  {formatInlineValue(entry.newVal)}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <div>
+                          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-brick-600">
+                            Old value
+                          </p>
+                          <pre className="max-h-64 overflow-auto rounded-2xl border border-brick-500/20 bg-white p-3.5 font-mono text-[11px] leading-relaxed text-ink">
+                            {prettyJson(log.oldValue)}
+                          </pre>
+                        </div>
+                        <div>
+                          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-fresh-600">
+                            New value
+                          </p>
+                          <pre className="max-h-64 overflow-auto rounded-2xl border border-fresh-500/25 bg-white p-3.5 font-mono text-[11px] leading-relaxed text-ink">
+                            {prettyJson(log.newValue)}
+                          </pre>
+                        </div>
                       </div>
                     )}
-
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                      <div>
-                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-brick-600">
-                          Old value
-                        </p>
-                        <pre className="max-h-64 overflow-auto rounded-2xl border border-brick-500/20 bg-white p-3.5 font-mono text-[11px] leading-relaxed text-ink">
-                          {prettyJson(log.oldValue)}
-                        </pre>
-                      </div>
-                      <div>
-                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-fresh-600">
-                          New value
-                        </p>
-                        <pre className="max-h-64 overflow-auto rounded-2xl border border-fresh-500/25 bg-white p-3.5 font-mono text-[11px] leading-relaxed text-ink">
-                          {prettyJson(log.newValue)}
-                        </pre>
-                      </div>
-                    </div>
                   </div>
                 )}
               </div>
@@ -307,7 +413,7 @@ function AuditLogsContent() {
         pages={meta.pages}
         total={meta.total}
         label="events"
-        onPageChange={loadLogs}
+        onPageChange={(p) => loadLogs(p)}
       />
     </div>
   );

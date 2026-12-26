@@ -8,10 +8,12 @@ import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { useToast } from '@/components/ToastProvider';
 import { AuthGate } from '@/components/AuthGate';
+import { ConfirmModal } from '@/components/ConfirmModal';
 import { StarRating } from '@/components/StarRating';
 import { StatusBadge } from '@/components/StatusBadge';
 import { RingGauge } from '@/components/RingGauge';
 import { SegmentedBar } from '@/components/SegmentedBar';
+import { DetailSkeleton } from '@/components/Skeletons';
 import { formatDateTime } from '@/lib/utils';
 import type { Review } from '@/types';
 
@@ -28,6 +30,8 @@ function ReviewDetailContent() {
   const [editRating, setEditRating] = useState(5);
   const [editComment, setEditComment] = useState('');
   const [saving, setSaving] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (!Number.isInteger(reviewId)) {
@@ -68,23 +72,19 @@ function ReviewDetailContent() {
 
   const handleDelete = async () => {
     if (!review) return;
-    if (!window.confirm(`Delete Review #${review.id}?`)) return;
+    setDeleting(true);
     try {
       await api.deleteReview(review.id);
       showToast(`Review #${review.id} deleted.`, 'success');
       router.push('/reviews');
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : 'Delete failed', 'error');
+      setDeleting(false);
+      setShowDeleteModal(false);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-        <div className="km-card p-10 text-center text-sm text-ink-muted">Loading review...</div>
-      </div>
-    );
-  }
+  if (loading) return <DetailSkeleton />;
 
   if (!review) {
     return (
@@ -121,7 +121,6 @@ function ReviewDetailContent() {
         All reviews
       </Link>
 
-      {/* 2-column detail layout matching Image 4 & Image 5 */}
       <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
         <div className="lg:col-span-7">
           <StatusBadge label={`${review.rating} of 5 stars`} variant={tone} />
@@ -153,7 +152,6 @@ function ReviewDetailContent() {
           </dl>
         </div>
 
-        {/* Right dark forest rating card matching Banana Bunches screenshot */}
         <div className="rounded-3xl bg-forest-900 p-7 text-white shadow-ticket lg:col-span-5">
           <div className="flex items-center gap-5">
             <RingGauge
@@ -189,7 +187,7 @@ function ReviewDetailContent() {
                 </button>
               )}
               {canDelete && (
-                <button type="button" onClick={handleDelete} className="km-btn-outline-dark w-full py-3">
+                <button type="button" onClick={() => setShowDeleteModal(true)} className="km-btn-outline-dark w-full py-3">
                   Delete
                 </button>
               )}
@@ -236,6 +234,16 @@ function ReviewDetailContent() {
           </form>
         </div>
       )}
+
+      <ConfirmModal
+        open={showDeleteModal}
+        title={`Delete review #${review.id}?`}
+        description="This permanently removes the donor review from the board."
+        confirmLabel="Delete review"
+        loading={deleting}
+        onConfirm={handleDelete}
+        onCancel={() => setShowDeleteModal(false)}
+      />
     </div>
   );
 }
